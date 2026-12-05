@@ -42,9 +42,13 @@ struct UpdatePositionsKernel
 };
 
 
-void UpdateFrameNumbers(uint32_t* FrameNumbers, uint32_t* AnimationNumbers, uint32_t* AnimationSizes, uint32_t count) {
+void UpdateFrameNumbers(uint32_t* FrameNumbers, uint32_t* AnimationNumbers, uint32_t* AnimationSizes, uint32_t animationCount, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
-        FrameNumbers[i] = (FrameNumbers[i] + 1) % AnimationSizes[AnimationNumbers[i]];
+        // Objects without an animation (UINT32_MAX) or with an empty animation have nothing to advance.
+        if (AnimationNumbers[i] >= animationCount) continue;
+        const uint32_t size = AnimationSizes[AnimationNumbers[i]];
+        if (size == 0) continue;
+        FrameNumbers[i] = (FrameNumbers[i] + 1) % size;
     }
 }
 
@@ -88,7 +92,7 @@ void RunCollisionsForObjects(
     std::vector<float>& XVelocities,
     std::vector<float>& YVelocities,
     std::vector<Rect>& CollisionRects,
-    std::vector<std::unique_ptr<ObjectIndexesData>>& IndexData
+    std::vector<ObjectIndexesData*>& IndexData
 ) {
     uint32_t count = IndexData.size();
     
@@ -206,7 +210,7 @@ struct UpdateCollisionChunksKernel
         // Scalar remainder
         for (; i < count; ++i) {
             chunkXResults[i] = static_cast<int32_t>(XPositions[i]) >> 9;
-            chunkYResults[i] = static_cast<uint32_t>(YPositions[i]) >> 9;
+            chunkYResults[i] = static_cast<int32_t>(YPositions[i]) >> 9;
         }
 
         for (uint32_t i = 0; i < count; i++) {
@@ -215,7 +219,7 @@ struct UpdateCollisionChunksKernel
             if (!chunkContainer.Contains(coord))
                 chunkContainer.CreateNewGroup(coord);
 
-            chunkContainer.AddItem(coord, IndexesData[i]);
+            chunkContainer.AddItem(coord, &IndexesData[i]);
         }
     }
 };
@@ -232,6 +236,7 @@ void Engine::RenderFrame()
         m_FrameNumbers.data(),
         m_AnimationNumbers.data(),
         m_AnimationSizes.data(),
+        static_cast<uint32_t>(m_AnimationSizes.size()),
         m_FrameNumbers.size()
     );
     
@@ -290,7 +295,7 @@ void Engine::RunCollisions()
     );
     
     std::vector<vec2> currentCoordsToCheck;
-    std::vector<std::unique_ptr<ObjectIndexesData>> currentData;
+    std::vector<ObjectIndexesData*> currentData;
 
     auto& GroupMap = m_ChunkData.GetGroupMap();
     for (const auto& [chunkCoord, idx] : GroupMap) {
@@ -326,3 +331,22 @@ void Engine::RunCollisions()
 }
 
 
+
+
+// Split frame API ------------------------------------------------------------------------------
+
+void Engine::Update(float delta)
+{
+    m_DeltaTime = delta;
+
+    for (ObjectIndexesData& data : m_ObjectLocationData) {
+        if (data.ObjectInstance) data.ObjectInstance->RunUpdateFunction(delta);
+    }
+
+    RunCollisions();
+}
+
+void Engine::Render()
+{
+    RenderFrame();
+}

@@ -29,3 +29,9 @@ target_link_libraries(BlokkLite PUBLIC
     xsimd
 )
 
+
+# Visual editor (Dear ImGui). Off by default so the library and games never pull in editor dependencies.
+option(BLOKK_BUILD_EDITOR "Build BlokkEditor, the visual scene editor (downloads Dear ImGui on first configure)" OFF)
+if (BLOKK_BUILD_EDITOR)
+    add_subdirectory(editor)
+endif()

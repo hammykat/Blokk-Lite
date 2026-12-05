@@ -57,8 +57,9 @@ void Engine::CreateAnimation(const std::vector<std::filesystem::path>& paths, co
 
     // Add it all at once
     m_AnimationNames[name] = m_AnimationCount;
+    const size_t frameCount = frames.size();
     m_Animations.push_back(std::move(frames));
-    m_AnimationSizes.push_back(frames.size());
+    m_AnimationSizes.push_back(static_cast<uint32_t>(frameCount));
     m_AnimationCount++;
 }
 

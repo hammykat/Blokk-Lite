@@ -42,7 +42,7 @@ private:
     // Collisions
     const uint32_t CollisionChunkSize = 1024;
     std::vector<Rect> m_CollisionRectangles;
-    CoordinateTree2D<std::unique_ptr<ObjectIndexesData>> m_ChunkData;
+    CoordinateTree2D<ObjectIndexesData*> m_ChunkData;
 
     // Sound
     ma_engine m_AudioEngine;
@@ -95,6 +95,15 @@ public:
             RenderFrame();
         EndDrawing();
     }
+
+    // Split frame API (used by the editor, usable by games that own their render loop) ----------
+
+    // Advances the simulation by 'delta' seconds: update callbacks, movement and collisions. Draws nothing.
+    void Update(float delta);
+
+    // Draws every object into the current render target. Does not call BeginDrawing/EndDrawing/ClearBackground,
+    // so the caller owns the frame (needed to render into a RenderTexture2D, e.g. inside an editor panel).
+    void Render();
 
     // Sounds ----------------------------------------
 
