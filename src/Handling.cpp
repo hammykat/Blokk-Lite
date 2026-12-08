@@ -1,6 +1,77 @@
 #include "Engine.hpp"
 #include "GameObject.hpp"
 
+#include <xsimd/xsimd.hpp>
+
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
+#include <spdlog/sinks/basic_file_sink.h>
+
+void InitLogging() {
+	try {
+		// Create a combined logger that writes to both console and a file named "blokklite.log"
+		auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+		auto file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>("../Debug/BlokkLog/blokklite.log", true);
+
+		std::vector<spdlog::sink_ptr> sinks{ console_sink, file_sink };
+		auto logger = std::make_shared<spdlog::logger>("BlokkLogger", begin(sinks), end(sinks));
+
+		spdlog::set_default_logger(logger);
+		spdlog::set_level(spdlog::level::debug); // Set global log level
+
+		spdlog::info("Logging initialized. Writing to console and logs/blokklite.log");
+	}
+	catch (const spdlog::spdlog_ex& ex) {
+		std::fprintf(stderr, "Log initialization failed: %s\n", ex.what());
+	}
+}
+
+
+
+// Constructor (initializes the AudioEngine)
+Engine::Engine()
+{
+	spdlog::info("SIMD type detected: {}", xsimd::best_architecture().name());
+	spdlog::info("Initializing Blokk Engine...");
+
+	// Initialize spdlog properly
+	InitLogging();
+	spdlog::info("Successfully initialized Blokk logging");
+
+
+	// Initialize the miniaudio engine with default settings
+	if (ma_engine_init(nullptr, &m_AudioEngine) != MA_SUCCESS) {
+		spdlog::error("ERROR: Failed to initialize audio engine!");
+	}
+	spdlog::info("Successfully initialized audio engine");
+
+	// Set this engine instance as the active one for handles/objects
+	GameObject<ObjectType::Dynamic>::EngineInstance = this;
+	GameObject<ObjectType::Static>::EngineInstance = this;
+
+	spdlog::info("Set GameObject engine instance");
+	spdlog::info("Successfully initialized Blokk Engine");
+}
+
+// Destructor (Uninitializes the AudioEngine, cleans up all the sounds)
+Engine::~Engine()
+{
+	// Clean up all loaded sound assets 
+	ClearSounds();
+	spdlog::info("Successfully cleared Blokk Engine sound assets");
+
+	// Unload all animation textures (must happen before the window closes)
+	ClearAnimations();
+
+	// Uninitialize the engine itself
+	ma_engine_uninit(&m_AudioEngine);
+	spdlog::info("Successfully uninitialized audio engine");
+
+	spdlog::info("Successfully uninitialized engine");
+}
+
+
+
 template <ObjectType ObjectType_>
 void Engine::AddObjectFn(ObjectCreationData& creationData, GameObject<ObjectType_>* object) 
 {
@@ -58,8 +129,6 @@ void Engine::RemoveObjectFn(ObjectID _id) {
 		location = &m_StaticObjectLocations[idx];
 		data = &m_StaticData;
 	}
-
-
 
 	// Swap the object's data with the last index in the vectors
 	uint32_t lastIdx = data->XPositions.size() - 1;

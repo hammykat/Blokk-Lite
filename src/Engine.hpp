@@ -17,10 +17,6 @@
 
 using ObjectID = uint32_t;
 
-template <ObjectType ObjectType_>
-class GameObject;
-
-
 struct ObjectLocation {
     ObjectID collisionRectIdx;
     ObjectID instanceIdx;
@@ -90,6 +86,10 @@ private:
     ObjectData<ObjectType::Static> m_StaticData{};
     ObjectData<ObjectType::Dynamic> m_DynamicData{};
 
+    // Collisions
+	CoordinateTree2D<ObjectLocation*> m_DynamicChunkData;
+	CoordinateTree2D<ObjectLocation*> m_StaticChunkData;
+
     // Index data
     std::vector<ObjectLocation> m_DynamicObjectLocations;
     std::vector<ObjectLocation> m_StaticObjectLocations;
@@ -105,7 +105,9 @@ private:
 
     template <ObjectType ObjectType_>
     void AddObjectFn(ObjectCreationData& creationData, GameObject<ObjectType_>* object);
-    void RegisterCollisionRect(Rect& rect, GameObject* object);
+
+    template <ObjectType Type>
+    void RegisterCollisionRect(Rect& rect, GameObject<Type>* object);
 
     template <ObjectType ObjectType_>
     void RemoveObjectFn(ObjectID _id);

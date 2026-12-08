@@ -8,16 +8,17 @@
 #include "Types.hpp"
 #include "Engine.hpp"
 
-template <ObjectType ObjectType_>
-concept RegisteredObjectTypes = ObjectType_ == ObjectType::Static || ObjectType_ == ObjectType::Static;
+template <ObjectType Type>
+concept RegisteredObjectTypes = Type == ObjectType::Dynamic || Type == ObjectType::Static;
 
-template <ObjectType ObjectType_>
-	requires RegisteredObjectTypes<ObjectType_>
+template <ObjectType Type>
+	requires RegisteredObjectTypes<Type>
 class GameObject
 {
 
-using UpdateFunctionPtr = void(GameObject<ObjectType_>::*)(float delta);
-using CollisionFunctionPtr = void(GameObject<ObjectType_>::*)(GameObject& Object);
+using UpdateFunctionPtr = void(GameObject<Type>::*)(float delta);
+using StaticCollisionFunctionPtr = void(GameObject<Type>::*)(GameObject<ObjectType::Static>& Object);
+using DynamicCollisionFunctionPtr = void(GameObject<Type>::*)(GameObject<ObjectType::Dynamic>& Object);
 using RectHandle = Handle<std::vector<Rect>>;
 
 private:
@@ -26,12 +27,12 @@ private:
 
 	ObjectID ID;
 	RectHandle CollisionRect;
-	ObjectType Type = ObjectType_;
 
 	UpdateFunctionPtr UpdateFunction = nullptr;
-	CollisionFunctionPtr CollisionFunction = nullptr;
+	StaticCollisionFunctionPtr StaticCollisionFunction = nullptr;
+	DynamicCollisionFunctionPtr DynamicCollisionFunction = nullptr;
 
-	ObjectData<ObjectType_>* Data;
+	ObjectData<Type>* Data;
 
 public:
 	friend class Engine;
@@ -51,48 +52,47 @@ public:
 			throw std::runtime_error("Blokk Error: Engine not created before creating GameObject");
 		}
 
-		Type = creationData.type;
 		EngineInstance->AddObject(creationData, this);
 
 
-		if constexpr (ObjectType_ == ObjectType::Static) {
+		if constexpr (Type == ObjectType::Static) {
 			Data = &EngineInstance->m_StaticData;
 		}
-		else if constexpr (ObjectType_ == ObjectType::Dynamic) {
+		else if constexpr (Type == ObjectType::Dynamic) {
 			Data = &EngineInstance->m_DynamicData;
 		}
 	}
 
 
 	inline void SetVelocity(const vec2 _vel) {
-		uint32_t idx = GetIdx;
-		data.XVelocities[idx] = _vel.x;
-		data.YVelocities[idx] = _vel.y;
+		uint32_t idx = GetIdx();
+		Data->XVelocities[idx] = _vel.x;
+		Data->YVelocities[idx] = _vel.y;
 	}
 
 	[[nodiscard]] inline vec2 GetVelocity() {
 		uint32_t idx = GetIdx();
-		return vec2(data.XVelocities[idx], data.YVelocities[idx]);
+		return vec2(Data->XVelocities[idx], Data->YVelocities[idx]);
 	}
 	[[nodiscard]] inline vector2<float&> GetVelocityRef() {
 		uint32_t idx = GetIdx();
-		return vector2<float&>(data.XVelocities[idx], data.YVelocities[idx]);
+		return vector2<float&>(Data->XVelocities[idx], Data->YVelocities[idx]);
 	}
 
 
 	void SetPosition(const vec2 _pos) {
 		uint32_t idx = GetIdx();
-		data.XPositions[idx] = _pos.x;
-		data.YPositions[idx] = _pos.y;
+		Data->XPositions[idx] = _pos.x;
+		Data->YPositions[idx] = _pos.y;
 	}
 
 	[[nodiscard]] inline vec2 GetPosition() {
 		uint32_t idx = GetIdx();
-		return vec2(data.XPositions[idx], data.YPositions[idx]);
+		return vec2(Data->XPositions[idx], Data->YPositions[idx]);
 	}
 	[[nodiscard]] inline vector2<float&> GetPositionRef() {
 		uint32_t idx = GetIdx();
-		return vector2<float&>(data.XPositions[idx], data.YPositions[idx]);
+		return vector2<float&>(Data->XPositions[idx], Data->YPositions[idx]);
 	}
 
 	// Collisions -------------------------------------
@@ -113,7 +113,7 @@ public:
 	// Sets the frame of the current animation. Does nothing if the frame doesn't exist in the current animation
 	// (or if the object has no animation yet)
 	void SetFrameNumber(uint32_t num) {
-		Data.FrameNumbers[GetIdx()] = num;
+		Data->FrameNumbers[GetIdx()] = num;
 	}
 
 	// Sets the animation by the name it was given in the Engine (see Engine::CreateAnimation)
@@ -126,7 +126,8 @@ public:
 			throw std::runtime_error(err_str);
 		}
 
-		AnimationNumber.get() = animationIndex;
+		Data->AnimationNumbers[GetIdx()] = animationIndex;
+		Data->FrameNumbers[GetIdx()] = FrameNumber;
 
 		// If the current frame doesn't exist in the new animation, go back to the first one
 		if (FrameNumber.get() >= EngineInstance->GetAnimationFrameCount(animationIndex))
@@ -141,13 +142,32 @@ public:
 	}
 
 	// Sets the custom collision callback function for this game object
-	void SetCollisionFunction(CollisionFunctionPtr func) {
-		CollisionFunction = func;
+	void SetStaticCollisionFunction(StaticCollisionFunctionPtr func) {
+		if constexpr (Type == ObjectType::Static) {
+			throw std::runtime_error("Blokk Error: Static objects cannot have a static collision function as static objects can't collide with other static objects"););
+		}
+		StaticCollisionFunction = func;
 	}
 
-	void RunCollisionFunction(GameObject* obj) {
-		if (CollisionFunction != nullptr) {
-			(this->*CollisionFunction)(*obj);
+	void SetDynamicCollisionFunction(DynamicCollisionFunctionPtr func) {
+		DynamicCollisionFunction = func;
+	}
+
+	void RunStaticCollisionFunction(GameObject<ObjectType::Static>* obj) {
+		if (StaticCollisionFunction != nullptr) {
+			(this->*StaticCollisionFunction)(*obj);
+		}
+	}
+
+	void RunDynamicCollisionFunction(GameObject<ObjectType::Dynamic>* obj) {
+		if (DynamicCollisionFunction != nullptr) {
+			(this->*DynamicCollisionFunction)(*obj);
+		}
+	}
+
+	void RunStaticCollisionFunction(GameObject<ObjectType::Static>& obj) {
+		if (StaticCollisionFunction != nullptr) {
+			(this->*StaticCollisionFunction)(obj);
 		}
 	}
 
@@ -160,10 +180,14 @@ public:
 	// Helpers ---------------------------------------------------
 
 	[[nodiscard]] inline uint32_t GetIdx() {
-		return EngineInstance->m_DynamicObjectLocations[ID].idx;
+		if constexpr (Type == ObjectType::Static)
+			return EngineInstance->m_StaticObjectLocations[ID].idx;
+		else if constexpr (Type == ObjectType::Dynamic) {
+			return EngineInstance->m_DynamicObjectLocations[ID].idx;
+		}
 	}
 	
 	[[nodiscard]] inline ObjectType GetType() {
-		return ObjectType_;
+		return Type;
 	}
 };

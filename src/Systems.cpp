@@ -8,15 +8,17 @@
 #include <xsimd/xsimd.hpp>
 #include <algorithm>
 
+#include <spdlog/spdlog.h>
+
 // Helpers ----------------------------------------
 
 template<ObjectType objType>
-[[nodiscard]] inline GameObject<objType>& GetObjectInstance(ObjectLocation& _data) {
+[[nodiscard]] inline GameObject<objType>& GetObjectInstance(ObjectLocation* _data) {
     if constexpr (objType == ObjectType::Dynamic) {
-        return m_DynamicObjectInstances[_data.instanceIdx];
+        return m_DynamicObjectInstances[_data->instanceIdx];
     }
     else if constexpr (objType == ObjectType::Static) {
-        return m_StaticObjectInstances[_data.instanceIdx];
+        return m_StaticObjectInstances[_data->instanceIdx];
     }
 }
 
@@ -98,25 +100,20 @@ void RenderObjects(
 }
 
 
-template <ObjectType objType>
-void RunCollisionsForObjects(
+void RunDynamicObjectCollisions(
     std::vector<float>& XPositions,
     std::vector<float>& YPositions,
     std::vector<float>& XVelocities,
     std::vector<float>& YVelocities,
     std::vector<Rect>& CollisionRects,
     std::vector<ObjectLocation*>& IndexData,
-    std::vector<GameObject<objType>*> ObjectInstances,
-    std::vector<GameObject<ObjectType::Dynamic>*> CollidingInstances
+    std::vector<GameObject<ObjectType::Dynamic>*> ObjectInstances
 ) {
     uint32_t count = IndexData.size();
-    float x = 0; float y = 0; // Position
-    float ox = 0; float oy = 0; // Offsetted position
-    GameObject<objType>* obj = nullptr; // Object instance
+    GameObject<ObjectType::Dynamic>* obj = nullptr; // Object instance
     float idx; 
 
     // The object checking collisions with
-    // Has to be dynamic because it can't collide with a static object
     GameObject<ObjectType::Dynamic>* obj2 = nullptr; 
     
     for (uint32_t i = 0; i < count; i++) 
@@ -129,17 +126,17 @@ void RunCollisionsForObjects(
         Rect& rect = CollisionRects[idx];
 
         idx = data.idx;
-        x = XPositions[idx]; y = YPositions[idx];
-        ox = x + rect.x; float oy = y + rect.y; // Ofsetted position
-        w = rect.w; float h = rect.h;
+        float& x = XPositions[idx]; float& y = YPositions[idx];
+        float ox = x + rect.x; float oy = y + rect.y; // Ofsetted position
+        float w = rect.w; float h = rect.h;
         obj = ObjectInstances[idx];
 
         for (uint32_t u = i + 1; u < count; u++) {
             ObjectLocation& otherData = *IndexData[u];
 
             // No collision set
-			idx = otherData.idx;
-            if (otherData.collisionRectIdx == UINT32_MAX)
+			idx = otherData.collisionRectIdx;
+            if (idx == UINT32_MAX)
                 continue;
             Rect& rect2 = CollisionRects[idx];
 
@@ -148,7 +145,7 @@ void RunCollisionsForObjects(
             float& y2 = YPositions[idx];
             float ox2 = x2 + rect2.x; float oy2 = y2 + rect2.y;
             float w2 = rect2.w; float h2 = rect2.h;
-            GameObject* obj2 = GetObjectLocation(otherData.ObjectInstance);
+            obj2 = &GetObjectInstance<ObjectType::Dynamic>(otherData);
 
             if (
                 ox + w > ox2 &&
@@ -190,8 +187,96 @@ void RunCollisionsForObjects(
                     }
                 }
 
-                obj->RunCollisionFunction(obj2);
-                obj2->RunCollisionFunction(obj);
+                obj->RunDynamicCollisionFunction(obj2);
+                obj2->RunDynamicCollisionFunction(obj);
+            }
+        }
+    }
+}
+
+
+void RunDynamicVsStaticObjectCollisions(
+	std::vector<float>& StaticXPositions, std::vector<float>& StaticYPositions, // Static positions
+    std::vector<float>& DynamicXPositions, std::vector<float>& DynamicYPositions, // Dynamic positions
+	std::vector<float>& XVelocities, std::vector<float>& YVelocities, // Dynamic velocities
+	std::vector<Rect>& StaticCollisionRects, std::vector<Rect>& DynamicCollisionRects, // Collision rects
+	std::vector<ObjectLocation*>& DynamicIndexData, std::vector<ObjectLocation*>& StaticIndexData, // Index data
+	std::vector<GameObject<ObjectType::Dynamic>*> ObjectInstances, std::vector<GameObject<ObjectType::Static>*> StaticObjectInstances // Object instances
+) {
+    uint32_t staticCount = StaticIndexData.size();
+	uint32_t dynamicCount = DynamicIndexData.size();
+    GameObject<ObjectType::Dynamic>* obj = nullptr; // Object instance
+    float idx; 
+
+    // The object checking collisions with
+    GameObject<ObjectType::Dynamic>* obj2 = nullptr; 
+    
+    for (uint32_t i = 0; i < dynamicCount; i++) 
+    {
+        ObjectLocation& data = *DynamicIndexData[i];
+
+        // No collision set
+        idx = data.collisionRectIdx;
+        if (idx == UINT32_MAX) continue;
+        Rect& rect = DynamicCollisionRects[idx];
+
+        idx = data.idx;
+        float& x = DynamicXPositions[idx]; float& y = DynamicYPositions[idx];
+        float ox = x + rect.x; float oy = y + rect.y; // Ofsetted position
+        float w = rect.w; float h = rect.h;
+        obj = ObjectInstances[idx];
+
+        for (uint32_t u = 0; u < staticCount; u++) {
+            ObjectLocation& otherData = *StaticIndexData[u];
+
+            // No collision set
+			idx = otherData.collisionRectIdx;
+            if (idx == UINT32_MAX)
+                continue;
+            Rect& rect2 = StaticCollisionRects[idx];
+
+			idx = otherData.idx;
+            float x2 = StaticXPositions[idx];
+            float y2 = StaticYPositions[idx];
+            float ox2 = x2 + rect2.x; float oy2 = y2 + rect2.y;
+            float w2 = rect2.w; float h2 = rect2.h;
+            obj2 = &GetObjectInstance<ObjectType::Dynamic>(otherData);
+
+            if (
+                ox + w > ox2 &&
+                ox < ox2 + w2 &&
+                oy + h > oy2 &&
+                oy < oy2 + h2
+            ) {
+                // Handle a collision!
+                vec2 v = { XVelocities[i], YVelocities[i] };
+
+                // Calculate penetration depths on both axes
+                float overlapX = std::min(ox + w, ox2 + w2) - std::max(ox, ox2);
+                float overlapY = std::min(oy + h, oy2 + h2) - std::max(oy, oy2);
+
+                // Resolve along the axis of least penetration
+                if (overlapX < overlapY) {
+                    // Separate horizontally
+                    if (ox < ox2) {
+                        x -= overlapX;
+                    }
+                    else {
+                        x += overlapX;
+                    }
+                }
+                else {
+                    // Separate vertically
+                    if (oy < oy2) {
+                        y -= overlapY;
+                    }
+                    else {
+                        y += overlapY;
+                    }
+                }
+
+                obj->RunDynamicCollisionFunction(obj2);
+                obj2->RunStaticCollisionFunction(obj);
             }
         }
     }
@@ -256,31 +341,45 @@ namespace {
 
 void Engine::RenderFrame() 
 {
-    // Increment static objects frame numbers
-    UpdateFrameNumbers(
-        m_StaticData.FrameNumbers.data(),
-        m_StaticData.AnimationNumbers.data(),
-        m_AnimationSizes.data(),
-        m_StaticObjectCount
-    );
+    if (m_DynamicObjectCount > 0) {
+        // Increment dynamic objects frame numbers
+        UpdateFrameNumbers(
+            m_DynamicData.FrameNumbers.data(),
+            m_DynamicData.AnimationNumbers.data(),
+            m_AnimationSizes.data(),
+            m_DynamicObjectCount
+        );
 
-    // Increment dynamic objects frame numbers
-    UpdateFrameNumbers(
-        m_DynamicData.FrameNumbers.data(),
-        m_DynamicData.AnimationNumbers.data(),
-        m_AnimationSizes.data(),
-        m_DynamicObjectCount
-    );
-    
-    // Render all the objects
-    RenderObjects(
-        m_Animations,
-        m_AnimationNumbers.data(),
-        m_FrameNumbers.data(),
-        m_XPositions.data(),
-        m_YPositions.data(),
-        m_AnimationNumbers.size()
-    );
+        // Render all static objects
+        RenderObjects(
+            m_Animations,
+            m_StaticData.AnimationNumbers.data(),
+            m_StaticData.FrameNumbers.data(),
+            m_StaticData.XPositions.data(),
+            m_StaticData.YPositions.data(),
+            m_StaticData.AnimationNumbers.size()
+        );
+    }
+
+    if (m_StaticObjectCount > 0) {
+        // Increment static objects frame numbers
+        UpdateFrameNumbers(
+            m_StaticData.FrameNumbers.data(),
+            m_StaticData.AnimationNumbers.data(),
+            m_AnimationSizes.data(),
+            m_StaticObjectCount
+        );
+
+        // Render all dynamic objects
+        RenderObjects(
+            m_Animations,
+            m_DynamicData.AnimationNumbers.data(),
+            m_DynamicData.FrameNumbers.data(),
+            m_DynamicData.XPositions.data(),
+            m_DynamicData.YPositions.data(),
+            m_DynamicData.AnimationNumbers.size()
+        );
+    }
 }
 
 
@@ -308,26 +407,26 @@ void Engine::RunCollisions()
 {
     // Update positions based on velocities
     UpdatePositionsDispatcher(
-        m_XVelocities.data(),
-        m_YVelocities.data(),
-        m_XPositions.data(),
-        m_YPositions.data(),
+        m_DynamicData.XVelocities.data(),
+        m_DynamicData.YVelocities.data(),
+        m_DynamicData.XPositions.data(),
+        m_DynamicData.YPositions.data(),
         m_DeltaTime,
-        m_XVelocities.size()
+        m_DynamicObjectCount
     );
 
     // Update object chunks
     m_DynamicChunkData.Clear(); 
     UpdateCollisionChunksDispatcher(
-        m_XPositions.data(),
-        m_YPositions.data(),
+        m_DynamicData.XPositions.data(),
+        m_DynamicData.YPositions.data(),
         m_DynamicChunkData,
         m_DynamicObjectLocations, 
-        m_XVelocities.size()
+        m_DynamicObjectCount
     );
     
     std::vector<vec2> currentCoordsToCheck;
-    std::vector<ObjectIndexesData*> currentData;
+    std::vector<ObjectLocation*> currentData;
 
     auto& GroupMap = m_DynamicChunkData.GetGroupMap();
     for (const auto& [chunkCoord, idx] : GroupMap) {
@@ -337,26 +436,29 @@ void Engine::RunCollisions()
         currentData = m_DynamicChunkData.GetGroup(idx);
         uint32_t firstSize = currentData.size();
 
-        RunCollisionsForObjects(
-            m_XPositions, m_YPositions,
-            m_XVelocities, m_YVelocities,
+        RunCollisionsForDynamicObjects(
+            m_DynamicData.XPositions, m_DynamicData.YPositions,
+            m_DynamicData.XVelocities, m_DynamicData.YVelocities,
             m_CollisionRectangles,
-            currentData
+            currentData,
+			m_DynamicObjectInstances,
+            m_DynamicObjectInstances
         );
 
         for (const vec2 coord : currentCoordsToCheck) {
-            if (!m_DynamicChunkData.Contains(coord)) continue;
+            if (!m_DynamicChunkData.Contains(static_cast<ivec2>(coord))) continue;
 
-            auto& data = m_DynamicChunkData.GetGroup(coord);
+            auto& data = m_DynamicChunkData.GetGroup(static_cast<ivec2>(coord));
             currentData.resize(firstSize);
             currentData.reserve(firstSize + data.size());
             currentData.insert(currentData.end(), data.begin(), data.end());
 
-            RunCollisionsForObjects(
-                m_XPositions, m_YPositions,
-                m_XVelocities, m_YVelocities,
+            RunCollisionsForObjects<ObjectType::Dynamic>(
+                m_DynamicData.XPositions, m_DynamicData.YPositions,
+                m_DynamicData.XVelocities, m_DynamicData.YVelocities,
                 m_CollisionRectangles,
-                currentData
+                currentData,
+                m_
             );
         }
     }

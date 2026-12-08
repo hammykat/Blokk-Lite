@@ -1,37 +1,10 @@
 #include "Engine.hpp"
 #include "GameObject.hpp"
 
+#include <spdlog/spdlog.h>
+
 #include <iostream>
 #include <format>
-
-// Constructor (initializes the AudioEngine)
-Engine::Engine()
-{
-    // Initialize the miniaudio engine with default settings
-    if (ma_engine_init(nullptr, &m_AudioEngine) != MA_SUCCESS) {
-        throw std::runtime_error("Blokk Error: Failed to initialize audio engine!");
-    }
-
-    // Set this engine instance as the active one for handles/objects
-    GameObject<ObjectType::Dynamic>::EngineInstance = this;
-    GameObject<ObjectType::Static>::EngineInstance = this;
-}
-
-// Destructor (Uninitializes the AudioEngine, cleans up all the sounds)
-Engine::~Engine()
-{
-    // Clean up all loaded sound assets 
-    ClearSounds();
-
-    // Unload all animation textures (must happen before the window closes)
-    ClearAnimations();
-
-    // Uninitialize the engine itself
-    ma_engine_uninit(&m_AudioEngine);
-
-    // Make sure that every object has been deleted (or else there will be bugs)
-
-}
 
 // Loads a sound from a filepath
 void Engine::LoadSound(const std::filesystem::path& path, const std::string& name, uint32_t maxConcurrentInstances)
@@ -44,8 +17,8 @@ void Engine::LoadSound(const std::filesystem::path& path, const std::string& nam
 
     // Load the first sound
     if (ma_sound_init_from_file(&m_AudioEngine, path.string().c_str(), flags, nullptr, nullptr, &sound) != MA_SUCCESS) {
-        auto err_str = std::format("Blokk Error: Failed to load audio file at path: {}", path.string());
-        throw std::runtime_error(err_str);
+		spdlog::error("ERROR: Failed to load audio file at path: {}", path.string());
+        return;
     }
 
     uint32_t idx = static_cast<uint32_t>(m_Sounds.size());
@@ -62,6 +35,7 @@ void Engine::LoadSound(const std::filesystem::path& path, const std::string& nam
 
     // Add it all at once
     m_SoundPoolSizes[m_SoundNames[name]] += maxConcurrentInstances;
+	spdlog::info("Successfully loaded sound at path '{}' with {} instances", name, maxConcurrentInstances);
 }
 
 
@@ -71,8 +45,8 @@ void Engine::PlaySoundEffect(const std::string& name, float volume)
     // Check if it exists
     auto it = m_SoundNames.find(name);
     if (it == m_SoundNames.end()) {
-        auto err_str = std::format("Sound '{}' does not exist in Engine::PlaySoundEffect()", name);
-        throw std::runtime_error(err_str);
+        spdlog::error("ERROR: Sound '{}' does not exist in Engine::PlaySoundEffect()", name);
+        return;
     }
 
     uint32_t idx = it->second;
@@ -126,4 +100,6 @@ void Engine::ClearSounds()
     m_SoundNames.clear();
     m_SoundPoolSizes.clear();
     m_CurrentInstanceIndex.clear();
+
+    spdlog::info("Successfully cleared loaded engine animations");
 }

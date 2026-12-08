@@ -89,7 +89,7 @@ struct vec2Handle
 	Handle<float> x;
 	Handle<float> y;
 
-	void Set(T& _xdata, T& _ydata, uint32_t _idx) {
+	void Set(float& _xdata, float& _ydata, uint32_t _idx) {
 		x.Set(_xdata, _idx);
 		y.Set(_ydata, _idx);
 	}
@@ -108,8 +108,8 @@ struct vec2Handle
 
 
 struct Rect {
-	int x, y; // Top left 
-	int w, h; // Dimensions
+	float x, y; // Top left 
+	float w, h; // Dimensions
 };
 
 
