@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 template <typename Container>
 struct Handle {
@@ -86,10 +87,10 @@ inline ivec2::operator vec2() const {
 
 struct vec2Handle
 {
-	Handle<float> x;
-	Handle<float> y;
+	Handle<std::vector<float>> x;
+	Handle<std::vector<float>> y;
 
-	void Set(float& _xdata, float& _ydata, uint32_t _idx) {
+	void Set(std::vector<float>& _xdata, std::vector<float>& _ydata, uint32_t _idx) {
 		x.Set(_xdata, _idx);
 		y.Set(_ydata, _idx);
 	}
@@ -125,4 +126,7 @@ struct ObjectCreationData {
 	const std::string animationName{ };
 };
 
+
+template <ObjectType Type>
+concept RegisteredObjectTypes = Type == ObjectType::Dynamic || Type == ObjectType::Static;
 

@@ -24,10 +24,10 @@ struct ObjectLocation {
     ObjectType type;
 };
 
-struct AnimationData {
-    ObjectID AnimationNumber = UINT32_MAX;
-    ObjectID FrameNumber = UINT32_MAX;
-};
+
+template <ObjectType Type>
+    requires RegisteredObjectTypes<Type>
+class GameObject;
 
 
 template<ObjectType objType>
@@ -36,6 +36,7 @@ template<ObjectType objType>
 template <ObjectType ObjectType_>
 struct ObjectData {};
 
+template<>
 struct ObjectData<ObjectType::Dynamic> {
     std::vector<float> XPositions;
     std::vector<float> YPositions;
@@ -46,6 +47,7 @@ struct ObjectData<ObjectType::Dynamic> {
     std::vector<uint32_t> FrameNumbers;
     std::vector<uint32_t> AnimationNumbers;
 };
+template<>
 struct ObjectData<ObjectType::Static> {
     std::vector<float> XPositions;
     std::vector<float> YPositions;
@@ -103,18 +105,25 @@ private:
     void RunCollisions();
     void RenderFrame();
 
-    template <ObjectType ObjectType_>
-    void AddObjectFn(ObjectCreationData& creationData, GameObject<ObjectType_>* object);
-
-    template <ObjectType Type>
-    void RegisterCollisionRect(Rect& rect, GameObject<Type>* object);
-
-    template <ObjectType ObjectType_>
-    void RemoveObjectFn(ObjectID _id);
-
     // Helpers
     template<ObjectType objType>
-    friend GameObject<objType>& GetObjectInstance(ObjectLocation& _data);
+    GameObject<objType>& GetObjectInstance(ObjectLocation& _data);
+
+	// Handling objects ----------------------------------------
+
+    void RunObjectUpdateFunctions();
+
+    void RegisterStaticCollisionRect(const Rect& rect, GameObject<ObjectType::Static>* object);
+    void RegisterDynamicCollisionRect(const Rect& rect, GameObject<ObjectType::Dynamic>* object);
+
+	void AddStaticObject(ObjectCreationData& creationData, GameObject<ObjectType::Static>* object);
+	void AddDynamicObject(ObjectCreationData& creationData, GameObject<ObjectType::Dynamic>* object);
+
+    void RemoveStaticObject(ObjectID ID);
+    void RemoveDynamicObject(ObjectID ID);
+
+    void SwapStaticObjects(const uint32_t idx1, const uint32_t idx2);
+    void SwapDynamicObjects(const uint32_t idx1, const uint32_t idx2);
 
 public:
     Engine();
@@ -131,6 +140,7 @@ public:
     void ExecuteFrame() 
     {
         m_DeltaTime = GetFrameTime();
+        RunObjectUpdateFunctions();
 
         // Run collisions, update positions
         RunCollisions();
@@ -140,6 +150,7 @@ public:
             RenderFrame();
         EndDrawing();
     }
+
 
     // Sounds ----------------------------------------
 

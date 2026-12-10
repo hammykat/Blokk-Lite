@@ -31,4 +31,3 @@ target_link_libraries(BlokkLite PUBLIC
     xsimd
     spdlog::spdlog
 )
-

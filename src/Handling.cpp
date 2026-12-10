@@ -1,3 +1,4 @@
+#include "Types.hpp"
 #include "Engine.hpp"
 #include "GameObject.hpp"
 
@@ -6,6 +7,13 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/basic_file_sink.h>
+
+#include <vector>
+#include <memory>
+#include <iterator>
+#include <cstdio>
+#include <utility>
+
 
 void InitLogging() {
 	try {
@@ -31,7 +39,7 @@ void InitLogging() {
 // Constructor (initializes the AudioEngine)
 Engine::Engine()
 {
-	spdlog::info("SIMD type detected: {}", xsimd::best_architecture().name());
+	spdlog::info("SIMD type detected: {}", xsimd::best_arch().name());
 	spdlog::info("Initializing Blokk Engine...");
 
 	// Initialize spdlog properly
@@ -72,98 +80,132 @@ Engine::~Engine()
 
 
 
-template <ObjectType ObjectType_>
-void Engine::AddObjectFn(ObjectCreationData& creationData, GameObject<ObjectType_>* object) 
-{
-	// Index in data
-	uint32_t idx = data.XPositions.size() - 1;
-	
-	// Set object ID
-	if constexpr (ObjectType_ == ObjectType::Dynamic) {
-		object->ID = m_DynamicObjectLocations.size();
-	}
-	else if constexpr (ObjectType_ == ObjectType::Static) {
-		object->ID = m_StaticObjectLocations.size();
-	}
+void Engine::AddStaticObject(ObjectCreationData& creationData, GameObject<ObjectType::Static>* object) {
+	uint32_t idx = m_StaticObjectCount;
+	object->ID = idx;
 
-	ObjectData* data;
-	if constexpr (ObjectType_ == ObjectType::Dynamic) {
-		data = &m_DynamicData;
-		m_DynamicObjectLocations.push_back({ object, idx, creationData.type });
+	m_StaticObjectInstances.push_back(object);
+	m_StaticObjectLocations.push_back({ UINT32_MAX, idx, idx, ObjectType::Static });
 
-		// Velocity
-		auto& vel = creationData.velocity;
-		data->XVelocities.push_back(vel.x);
-		data->YVelocities.push_back(vel.y);
+	float x = creationData.position.x;
+	float y = creationData.position.y;
+	m_StaticData.XPositions.push_back(x);
+	m_StaticData.YPositions.push_back(y);
+	m_StaticData.FrameNumbers.push_back(0);
+
+	if (creationData.animationName.empty()) {
+		m_StaticData.AnimationNumbers.push_back(UINT32_MAX);
 	}
-	else if constexpr (ObjectType_ == ObjectType::Static) {
-		data = &m_StaticData;
-		m_StaticObjectLocations.push_back({ object, idx, creationData.type });
+	else {
+		m_StaticData.AnimationNumbers.push_back(
+			GetAnimationIndex(creationData.animationName));
 	}
 
-	// Position
-	auto& pos = creationData->position;
-	data->XPositions.push_back(pos.x);
-	data->YPositions.push_back(pos.y);
-
-	// Animation data
-	data->AnimationNumbers.push_back(GetAnimationIndex(creationData.animationName));
-	data->FrameNumbers.push_back(creationData.frameNumber);
-
-	// Counter
+	m_StaticObjectCount++;
 	m_ObjectCount++;
 }
 
 
-// Removes an object (the index passed is it's index in the location data)
-// Uses swap and remove for O(1) speeds
-template <ObjectType ObjectType_>
-void Engine::RemoveObjectFn(ObjectID _id) {
-	ObjectLocation<ObjectType_>* location = nullptr;
-	ObjectData<ObjectType_>* data = nullptr;
-	if constexpr (ObjectType_ == ObjectType::Dynamic) {
-		location = &m_DynamicObjectLocations[idx];
-		data = &m_DynamicData;
+void Engine::AddDynamicObject(ObjectCreationData& creationData, GameObject<ObjectType::Dynamic>* object) {
+	uint32_t idx = m_DynamicObjectCount;
+	object->ID = idx;
+	m_DynamicObjectLocations.push_back({UINT32_MAX, idx, idx, ObjectType::Static});
+
+	float x = creationData.position.x;
+	float y = creationData.position.y;
+	m_DynamicData.XPositions.push_back(x);
+	m_DynamicData.YPositions.push_back(y);
+	m_DynamicData.FrameNumbers.push_back(creationData.frameNumber);
+	
+	if (creationData.animationName.empty()) {
+		m_DynamicData.AnimationNumbers.push_back(UINT32_MAX);
 	}
-	else if constexpr (ObjectType_ == ObjectType::Static) {
-		location = &m_StaticObjectLocations[idx];
-		data = &m_StaticData;
-	}
-
-	// Swap the object's data with the last index in the vectors
-	uint32_t lastIdx = data->XPositions.size() - 1;
-	if (idx != lastIdx) {
-		std::swap(data->XPositions[idx], data->XPositions[lastIdx]); // X position
-		std::swap(data->YPositions[idx], data->YPositions[lastIdx]); // Y position
-
-		if constexpr (ObjectType_ == ObjectType::Dynamic) {
-			std::swap(data->XVelocities[idx], data->XVelocities[lastIdx]); // X velocity
-			std::swap(data->YVelocities[idx], data->YVelocities[lastIdx]); // Y velocity
-		}
-
-		std::swap(data->FrameNumbers[idx], data->FrameNumbers[lastIdx]); // Frame number
-		std::swap(data->AnimationNumbers[idx], data->AnimationNumbers[lastIdx]); // Animation number
+	else {
+		m_DynamicData.AnimationNumbers.push_back(
+			GetAnimationIndex(creationData.animationName));
 	}
 
-	// Resize all vectors to remove the last index
-	uint32_t newSize = lastIdx;
-	data.XPositions.resize(newSize);
-	data.YPositions.resize(newSize);
-	if (location.type == ObjectType::Dynamic) {
-		data.XVelocities.resize(newSize);
-		data.YVelocities.resize(newSize);
-	}
-	data.FrameNumbers.resize(newSize);
-	data.AnimationNumbers.resize(newSize);
+	m_DynamicObjectCount++;
+	m_ObjectCount++;
 }
 
 
-
-void Engine::RegisterCollisionRect(Rect& rect, GameObject* object) 
+void Engine::RegisterStaticCollisionRect(const Rect& rect, GameObject<ObjectType::Static>* object) 
 {
-	uint32_t idx = m_CollisionRectangles.size();
-	object->EngineIndexesData.get().collisionRect = idx;
-	object->CollisionRect.Set(m_CollisionRectangles, idx);
-	m_CollisionRectangles.push_back(rect);
+	ObjectLocation& location = m_StaticObjectLocations[object->ID];
+	if (location.collisionRectIdx != UINT32_MAX) {
+		m_CollisionRectangles[location.collisionRectIdx] = rect;
+	}
+	else {
+		location.collisionRectIdx = m_CollisionRectangles.size() - 1;
+		m_CollisionRectangles.push_back(rect);
+	}
+}
+
+
+void Engine::RegisterDynamicCollisionRect(const Rect& rect, GameObject<ObjectType::Dynamic>* object)
+{
+	ObjectLocation& location = m_DynamicObjectLocations[object->ID];
+	if (location.collisionRectIdx != UINT32_MAX) {
+		m_CollisionRectangles[location.collisionRectIdx] = rect;
+	}
+	else {
+		location.collisionRectIdx = m_CollisionRectangles.size() - 1;
+		m_CollisionRectangles.push_back(rect);
+	}
+}
+
+
+void Engine::RemoveDynamicObject(ObjectID ID) {
+	uint32_t idx = m_DynamicObjectLocations[ID].idx;
+	uint32_t lastIdx = m_DynamicObjectCount - 1;
+	SwapDynamicObjects(idx, lastIdx);
+
+	m_DynamicData.XPositions.resize(lastIdx);
+	m_DynamicData.YPositions.resize(lastIdx);
+	m_DynamicData.XVelocities.resize(lastIdx);
+	m_DynamicData.YVelocities.resize(lastIdx);
+	m_DynamicData.FrameNumbers.resize(lastIdx);
+	m_DynamicData.AnimationNumbers.resize(lastIdx);
+	m_DynamicObjectLocations.resize(lastIdx);
+	
+	m_DynamicObjectCount--;
+	m_ObjectCount--;
+}
+
+
+void Engine::RemoveStaticObject(ObjectID ID) {
+	uint32_t idx = m_StaticObjectLocations[ID].idx;
+	uint32_t lastIdx = m_StaticObjectCount - 1;
+	SwapStaticObjects(idx, lastIdx);
+
+	m_StaticData.XPositions.resize(lastIdx);
+	m_StaticData.YPositions.resize(lastIdx);
+	m_StaticData.FrameNumbers.resize(lastIdx);
+	m_StaticData.AnimationNumbers.resize(lastIdx);
+	m_StaticObjectLocations.resize(lastIdx);
+
+	m_StaticObjectCount--;
+	m_ObjectCount--;
+}
+
+
+void Engine::SwapDynamicObjects(const uint32_t idx1, const uint32_t idx2) {
+	std::swap(m_DynamicData.XPositions[idx1], m_DynamicData.XPositions[idx2]); // x position
+	std::swap(m_DynamicData.YPositions[idx1], m_DynamicData.YPositions[idx2]); // y position
+	std::swap(m_DynamicData.XVelocities[idx1], m_DynamicData.XVelocities[idx2]); // x velocity
+	std::swap(m_DynamicData.YVelocities[idx1], m_DynamicData.YVelocities[idx2]); // y velocity
+	std::swap(m_DynamicData.FrameNumbers[idx1], m_DynamicData.FrameNumbers[idx2]); // frame number
+	std::swap(m_DynamicData.AnimationNumbers[idx1], m_DynamicData.AnimationNumbers[idx2]); // animation number
+	std::swap(m_DynamicObjectLocations[idx1], m_DynamicObjectLocations[idx2]); 
+}
+
+
+void Engine::SwapStaticObjects(const uint32_t idx1, const uint32_t idx2) {
+	std::swap(m_StaticData.XPositions[idx1], m_StaticData.XPositions[idx2]); // x position
+	std::swap(m_StaticData.YPositions[idx1], m_StaticData.YPositions[idx2]); // y position
+	std::swap(m_StaticData.FrameNumbers[idx1], m_StaticData.FrameNumbers[idx2]); // frame number
+	std::swap(m_StaticData.AnimationNumbers[idx1], m_StaticData.AnimationNumbers[idx2]); // animation number
+	std::swap(m_StaticObjectLocations[idx1], m_StaticObjectLocations[idx2]);
 }
 

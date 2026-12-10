@@ -5,11 +5,11 @@
 #include <format>
 #include <stdexcept>
 
+#include <spdlog/spdlog.h>
+
 #include "Types.hpp"
 #include "Engine.hpp"
 
-template <ObjectType Type>
-concept RegisteredObjectTypes = Type == ObjectType::Dynamic || Type == ObjectType::Static;
 
 template <ObjectType Type>
 	requires RegisteredObjectTypes<Type>
@@ -26,7 +26,6 @@ private:
 	inline static Engine* EngineInstance = nullptr; 
 
 	ObjectID ID;
-	RectHandle CollisionRect;
 
 	UpdateFunctionPtr UpdateFunction = nullptr;
 	StaticCollisionFunctionPtr StaticCollisionFunction = nullptr;
@@ -52,13 +51,12 @@ public:
 			throw std::runtime_error("Blokk Error: Engine not created before creating GameObject");
 		}
 
-		EngineInstance->AddObject(creationData, this);
-
-
 		if constexpr (Type == ObjectType::Static) {
+			EngineInstance->AddStaticObject(creationData, this);
 			Data = &EngineInstance->m_StaticData;
 		}
 		else if constexpr (Type == ObjectType::Dynamic) {
+			EngineInstance->AddDynamicObject(creationData, this);
 			Data = &EngineInstance->m_DynamicData;
 		}
 	}
@@ -98,13 +96,11 @@ public:
 	// Collisions -------------------------------------
 
 	void SetCollisionRect(const Rect& rect) {
-		if (CollisionRect.IsValid()) {
-			// Set the var
-			CollisionRect.get() = rect;	
+		if constexpr (Type == ObjectType::Dynamic) {
+			EngineInstance->RegisterDynamicCollisionRect(rect, this);
 		}
-		else {
-			// Tell engine to register
-			EngineInstance->RegisterCollisionRect(rect, this);
+		else if constexpr (Type == ObjectType::Static) {
+			EngineInstance->RegisterStaticCollisionRect(rect, this);
 		}
 	}
 
@@ -127,11 +123,11 @@ public:
 		}
 
 		Data->AnimationNumbers[GetIdx()] = animationIndex;
-		Data->FrameNumbers[GetIdx()] = FrameNumber;
+		uint32_t& frameNumber = Data->FrameNumbers[GetIdx()];
 
 		// If the current frame doesn't exist in the new animation, go back to the first one
-		if (FrameNumber.get() >= EngineInstance->GetAnimationFrameCount(animationIndex))
-			FrameNumber.get() = 0;
+		if (frameNumber >= EngineInstance->GetAnimationFrameCount(animationIndex))
+			frameNumber = 0;
 	}
 
 	// Custom functions -------------------------------------------
@@ -144,7 +140,7 @@ public:
 	// Sets the custom collision callback function for this game object
 	void SetStaticCollisionFunction(StaticCollisionFunctionPtr func) {
 		if constexpr (Type == ObjectType::Static) {
-			throw std::runtime_error("Blokk Error: Static objects cannot have a static collision function as static objects can't collide with other static objects"););
+			spdlog::error("Blokk Error: Static objects cannot have a static collision function as static objects can't collide with other static objects");
 		}
 		StaticCollisionFunction = func;
 	}
