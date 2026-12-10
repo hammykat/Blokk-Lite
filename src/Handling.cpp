@@ -134,11 +134,23 @@ void Engine::RegisterStaticCollisionRect(const Rect& rect, GameObject<ObjectType
 {
 	ObjectLocation& location = m_StaticObjectLocations[object->ID];
 	if (location.collisionRectIdx != UINT32_MAX) {
+		// Replace rect in data
 		m_CollisionRectangles[location.collisionRectIdx] = rect;
 	}
 	else {
-		location.collisionRectIdx = m_CollisionRectangles.size() - 1;
+		// Add rect to data
 		m_CollisionRectangles.push_back(rect);
+		location.collisionRectIdx = static_cast<uint32_t>(m_CollisionRectangles.size() - 1);
+
+		// Add object to chunk data
+		vec2 pos = object->GetPosition();
+		ivec2 coord = { static_cast<int32_t>(pos.x) >> 9, static_cast<int32_t>(pos.y) >> 9 };
+		if (m_StaticChunkData.Contains(coord)) {
+			m_StaticChunkData.AddItem(coord, &m_StaticObjectLocations[object->ID]);
+		}
+		else {
+			m_StaticChunkData.CreateNewGroup(coord, { &m_StaticObjectLocations[object->ID] });
+		}
 	}
 }
 
