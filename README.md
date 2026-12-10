@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="documentation/assests/favicon.png" width="120" alt="Blokk Lite logo">
+<img src="documentation/assets/favicon.png" width="120" alt="Blokk Lite logo">
 
 # Blokk Lite
 
