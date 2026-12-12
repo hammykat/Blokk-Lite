@@ -2,6 +2,10 @@
 
 A list of current defects and limitations, found by compiling every source file with g++ 13 (`-std=c++20`) against current raylib and xsimd and by reading the code. The rest of the documentation describes the **intended** behavior; where the code differs, it is listed here.
 
+> Blockers (B1-B3) have been fixed so the engine compiles cleanly. 
+> Crashes (C1-C7) have been almost fixed and will be reviewed soon
+> Some of the othre bugs have already been fixed but not verified
+
 Severity: **Blocker** = does not build; **Crash** = undefined behavior or crash at runtime; **Bug** = wrong behavior; **Limitation** = missing feature.
 
 ## Blockers (build fails)
@@ -57,7 +61,6 @@ With B1-B3 fixed, all source files compile (verified).
 - No sprite sheets, rotation, scale, tint or draw layers.
 - No object destruction API (see C7).
 - Single engine instance, single thread.
-- Positions are `float`; hitbox `Rect` is `int`.
 - No camera, tilemap, UI or scene system.
 
 See the [Roadmap](Roadmap.md) for when these are planned.
