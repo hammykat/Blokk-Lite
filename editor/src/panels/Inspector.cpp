@@ -4,8 +4,6 @@
 #include "../Widgets.hpp"
 
 #include <imgui_stdlib.h>
-#include <rlImGui.h>
-
 namespace {
 
 class InspectorPanel final : public Panel {
@@ -52,7 +50,7 @@ public:
             if (ImGui::MenuItem("Hitbox", nullptr, false, !e->hasHitbox)) {
                 e->hasHitbox = true;
                 e->hitbox = HitBox{ 0, 0, 32, 32 };
-                if (const Texture2D* t = st.EntityTexture(*e)) e->hitbox = HitBox{ 0, 0, t->width, t->height };
+                if (const Texture* t = st.EntityTexture(*e)) e->hitbox = HitBox{ 0, 0, t->width, t->height };
                 st.MarkEdited("Add Hitbox");
             }
             ImGui::EndPopup();
@@ -102,7 +100,7 @@ private:
         const float box = Theme::S(96);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + box, p.y + box), Theme::U32(Theme::kInput), Theme::S(2));
-        if (const Texture2D* t = st.EntityTexture(e)) UI::DrawTextureFit(*t, ImVec2(p.x + 4, p.y + 4), ImVec2(box - 8, box - 8));
+        if (const Texture* t = st.EntityTexture(e)) UI::DrawTextureFit(*t, ImVec2(p.x + 4, p.y + 4), ImVec2(box - 8, box - 8));
         ImGui::Dummy(ImVec2(box, box));
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* pl = ImGui::AcceptDragDropPayload("BLOKK_ASSET")) {
@@ -117,7 +115,7 @@ private:
         }
         ImGui::SameLine();
         ImGui::BeginGroup();
-        if (const Texture2D* t = st.EntityTexture(e)) ImGui::TextDisabled("%d x %d px", t->width, t->height);
+        if (const Texture* t = st.EntityTexture(e)) ImGui::TextDisabled("%d x %d px", t->width, t->height);
         else ImGui::TextDisabled("No sprite");
         if (frameCount > 0) ImGui::TextDisabled("%d frame%s", frameCount, frameCount == 1 ? "" : "s");
         ImGui::TextDisabled("Drop an image here");

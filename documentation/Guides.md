@@ -10,7 +10,7 @@ Task-focused walkthroughs. For exact signatures see the [API Reference](API.md).
 5. [Sound](#5-sound)
 6. [Collisions](#6-collisions)
 7. [Custom objects with callbacks](#7-custom-objects-with-callbacks)
-8. [Using raylib alongside Blokk Lite](#8-using-raylib-alongside-blokk-lite)
+8. [Using SDL2 alongside Blokk Lite](#8-using-sdl2-alongside-blokk-lite)
 9. [Error handling](#9-error-handling)
 
 ---
@@ -27,12 +27,17 @@ while (!WindowShouldClose()) {
 
 `ExecuteFrame()` does, in order:
 
-1. Reads the frame time (`GetFrameTime()`, seconds).
-2. Moves every object by `velocity * delta` (SIMD).
-3. Rebuilds the collision chunks and resolves collisions, firing collision callbacks.
-4. Calls `BeginDrawing()`, advances animation frames, draws all objects, calls `EndDrawing()`.
+1. Reads input events and records key and mouse state.
+2. Runs your `beforeUpdate(dt)` callback, if you passed one. This is where you set velocities from input.
+3. Runs every object's update callback, advances animation timers, then runs physics: gravity, movement along one axis at a time, and collision resolution.
+4. Clears the screen, draws the world (parallax, tiles, objects), then calls your `drawHud()` callback so text and UI appear on top.
+5. Presents the frame, and frame-caps it if `targetFps` is set and vsync is off.
 
-Note that `ExecuteFrame()` owns `BeginDrawing()/EndDrawing()`, so you cannot currently draw your own raylib text or shapes in the same frame. See [Known Issues](KnownIssues.md).
+```cpp
+while (engine.ExecuteFrame(
+    [&] { engine.DrawText(font, "SCORE", 8, 8); },           // HUD, drawn on top
+    [&](float dt) { /* read input, set velocities */ })) { } // runs before the update
+```
 
 ## 2. Creating objects
 
@@ -87,7 +92,7 @@ player.SetFrameNumber(1);     // ignored if the frame doesn't exist
 ```
 
 Rules:
-- Call these after `InitWindow()`.
+- Create the `Engine` before calling these; they need a renderer.
 - Creating an animation whose name already exists does nothing.
 - If the object's current frame doesn't exist in the new animation, it resets to frame 0.
 - Each frame is a separate image file (no sprite-sheet support yet).
@@ -123,41 +128,37 @@ Objects without a hitbox are ignored by collision. When two hitboxes overlap, th
 2. Pushes the two objects apart by half the overlap each along that axis.
 3. Calls each object's collision callback with the other object.
 
-Current limitation: both objects are pushed equally, so there is no immovable wall yet. See the [Roadmap](Roadmap.md).
+Dynamic objects are pushed apart only when both have `SetPushable(true)` (the default). For solid walls and floors, use **static** objects, which never move.
 
 ## 7. Custom objects with callbacks
 
 Subclass `GameObject` and register member functions:
 
 ```cpp
-class Enemy : public GameObject {
+class Enemy : public GameObject<ObjectType::Dynamic> {
 public:
-    Enemy(ObjectCreationData& data) : GameObject(data) {
-        SetUpdateFunction(static_cast<UpdateFunctionPtr>(&Enemy::Update));
-        SetCollisionFunction(static_cast<CollisionFunctionPtr>(&Enemy::OnHit));
+    Enemy(ObjectCreationData& data) : GameObject<ObjectType::Dynamic>(data) {
+        // Callbacks are lambdas, so they can call your own methods through "this"
+        SetUpdateFunction([this](float dt) { Update(dt); });
+        SetDynamicCollisionFunction([this](GameObject<ObjectType::Dynamic>& other) { OnHit(other); });
     }
 
-    void Update(float delta) {           // signature: void(float)
-        // custom logic each frame
-    }
-
-    void OnHit(GameObject& other) {      // signature: void(GameObject&)
-        // react to a collision
-    }
+    void Update(float dt) { /* patrol, animate, ... */ }
+    void OnHit(GameObject<ObjectType::Dynamic>& other) { /* react to touching 'other' */ }
 };
 ```
 
 The `static_cast` is needed because the stored pointer type is a pointer to a `GameObject` member, and yours belongs to the derived class.
 
-## 8. Using raylib alongside Blokk Lite
+## 8. Using SDL2 alongside Blokk Lite
 
-Blokk Lite is built on raylib and exposes it: `#include <BlokkLite.hpp>` includes `raylib.h`. Use raylib directly for:
+The engine owns the window and renderer by default, so the simplest code uses only Blokk Lite's own functions. When you need SDL directly (custom overlays, extra input), `#include <BlokkLite.hpp>` also gives you `SDL.h`:
 
-- Window: `InitWindow`, `CloseWindow`, `SetTargetFPS`, `WindowShouldClose`
-- Input: `IsKeyDown`, `IsKeyPressed`, `GetMousePosition`, gamepad functions
-- Text and shapes: `DrawText`, `DrawRectangle` (see the frame-loop note above)
+- Window and renderer: `engine.GetWindow()`, `engine.GetRenderer()`
+- Input beyond the engine's helpers: any `SDL_Event` through `SDL_PollEvent` is yours, but the engine already drains the queue each frame, so prefer `IsKeyDown`, `IsMouseDown` and `GetTouches()`.
+- Drawing on top: `engine.DrawRect()`, `engine.DrawTextureScreen()`, `engine.DrawText()` (with a bitmap font from `LoadBitmapFont`), or the raw `SDL_RenderXxx` calls on `GetRenderer()` inside the `drawHud` callback.
 
-Audio: Blokk Lite uses its own `miniaudio` instance. Avoid raylib's own audio functions (`InitAudioDevice`, `LoadSound`, ...) in the same program unless you have verified there is no symbol clash.
+Audio: Blokk Lite uses its own `miniaudio` device. Don't open a second audio device with SDL's audio API in the same program.
 
 ## 9. Error handling
 
@@ -166,7 +167,7 @@ Blokk Lite reports errors by throwing `std::runtime_error`, with messages starti
 | Situation | Behavior |
 |---|---|
 | Loading an animation frame fails | Throws; a half-created animation is cleaned up |
-| Animation function called before `InitWindow()` | Throws |
+| Animation or texture function on a headless engine | Throws |
 | `AddAnimationFrame` on an unknown animation | Throws |
 | `SetAnimation` with an unknown name | Throws |
 | `PlaySoundEffect` with an unknown name | Throws |
@@ -175,4 +176,4 @@ Blokk Lite reports errors by throwing `std::runtime_error`, with messages starti
 | `SetFrameNumber` with an invalid frame | Silently ignored |
 | `StopSound` with an unknown name | Silently ignored |
 
-Wrap startup in `try { ... } catch (const std::exception& e) { TraceLog(LOG_ERROR, "%s", e.what()); }`.
+Wrap startup in `try { ... } catch (const std::exception& e) { spdlog::error("{}", e.what()); }`.

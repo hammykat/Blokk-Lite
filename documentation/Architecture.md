@@ -71,12 +71,11 @@ struct ObjectIndexesData {
 ```
 1. m_DeltaTime = GetFrameTime()
 2. UpdatePositions      position += velocity * delta          (SIMD)
-3. UpdateCollisionChunks  chunk = floor(position) >> 9        (SIMD)
-4. Collisions           per chunk, per neighboring chunk
-5. BeginDrawing()
-6. UpdateFrameNumbers   frame = (frame + 1) % frameCount
-7. RenderObjects        DrawTextureV(frame, position)
-8. EndDrawing()
+3. BuildStaticGrid      rebuilt only when a static object changes
+4. Gravity, moveAxis    SIMD, one axis at a time, sub-stepped for fast objects
+5. ResolveVsStatic      per axis, each static object tested once (G1 fix)
+6. CollectOverlaps      triggers, dynamic-vs-dynamic pushes, ContactEvents
+7. Animate + draw       per draw layer: tiles, then sprites (SDL_RenderCopyEx)
 ```
 
 Systems run in a fixed order because later systems depend on earlier results (collisions need the new positions).
@@ -131,7 +130,7 @@ The objects are separated along the axis of **least penetration**, each moving h
 
 ## 7. Animation and rendering
 
-- `m_Animations[a][f]` is the raylib `Texture2D` for frame `f` of animation `a`.
+- `m_Animations[a][f]` is the `Texture` (an `SDL_Texture*` with width and height) for frame `f` of animation `a`.
 - `m_AnimationNames` (robin_map) maps a name to its index `a`.
 - `m_AnimationSizes[a]` caches the frame count.
 - Per object only two numbers are stored: animation index and frame index.
@@ -146,7 +145,7 @@ Built on `miniaudio`:
 - `LoadSound` decodes a file once into `ma_sound` slot 0, then copies it into the remaining slots (`ma_sound_init_copy`).
 - `PlaySoundEffect` picks the next slot (round-robin), sets volume, seeks to 0 and starts it.
 
-`miniaudio`'s implementation is compiled in `MiniaudioImpl.cpp`, separate from raylib's headers, because on Windows its implementation includes `<windows.h>`, which clashes with raylib's names (`Rectangle`, `CloseWindow`, `ShowCursor`, ...).
+`miniaudio`'s implementation is compiled in `MiniaudioImpl.cpp`, separate from the other sources, because on Windows its implementation includes `<windows.h>`, whose macros (`min`, `max`, `CloseWindow`, ...) would clash with the rest of the engine.
 
 ## 9. Ownership and lifetime
 

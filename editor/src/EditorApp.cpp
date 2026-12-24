@@ -1,12 +1,13 @@
 #include "EditorApp.hpp"
 #include "Console.hpp"
-#include "Json.hpp"
+#include "../../common/Json.hpp"
 #include "Theme.hpp"
 #include "Widgets.hpp"
 
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
-#include <rlImGui.h>
+#include <backends/imgui_impl_sdl2.h>
+#include <backends/imgui_impl_sdlrenderer2.h>
 
 #include <fstream>
 #include <sstream>
@@ -27,19 +28,34 @@ void CenterNextWindow() {
 
 } // namespace
 
-EditorApp::EditorApp(const std::string& startupPath) {
-    const std::string appDir = GetApplicationDirectory();
+namespace {
+std::string AppDir() {
+    char* p = SDL_GetBasePath();
+    std::string s = p ? p : "./";
+    if (p) SDL_free(p);
+    return s;
+}
+} // namespace
+
+EditorApp::EditorApp(SDL_Window* window, SDL_Renderer* renderer, const std::string& startupPath)
+    : m_window(window), m_renderer(renderer) {
+    const std::string appDir = AppDir();
     m_iniPath = appDir + "BlokkEditor.ini";
     m_prefsPath = appDir + "BlokkEditor.prefs.json";
 
-    rlImGuiBeginInitImGui();
-    Theme::LoadFonts();
-    rlImGuiEndInitImGui();
-    Theme::ApplyStyle();
-
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename = m_iniPath.c_str();
+
+    ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
+    ImGui_ImplSDLRenderer2_Init(renderer);
+    Theme::LoadFonts(window);
+    Theme::ApplyStyle();
+
+    m_state.renderer = renderer;
+    m_state.assets.SetRenderer(renderer);
 
     m_panels.push_back(MakeHierarchyPanel());
     m_panels.push_back(MakeSceneView());
@@ -76,9 +92,11 @@ EditorApp::EditorApp(const std::string& startupPath) {
 
 EditorApp::~EditorApp() {
     m_state.StopPlay();
-    m_panels.clear();   // unloads render textures while the window is still open
+    m_panels.clear();   // unloads render textures while the renderer is still alive
     m_state.assets.Shutdown();
-    rlImGuiShutdown();
+    ImGui_ImplSDLRenderer2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
 }
 
 void EditorApp::SavePrefs() const {
@@ -94,17 +112,41 @@ void EditorApp::OpenProjectAndRemember(const fs::path& p) {
 
 void EditorApp::Run() {
     while (m_running) {
-        if (WindowShouldClose()) ConfirmThen([this] { m_running = false; });
+        if (!PumpEvents()) ConfirmThen([this] { m_running = false; });
         Frame();
     }
 }
 
-void EditorApp::Frame() {
-    m_state.Update(GetFrameTime());
+// Reads SDL events: forwards them to Dear ImGui, watches for the window being closed, and collects dropped files
+// (handled afterwards by HandleFileDrop(), once per frame, so a multi-file drop is processed as one batch).
+bool EditorApp::PumpEvents() {
+    SDL_Event e;
+    bool quit = false;
+    while (SDL_PollEvent(&e)) {
+        ImGui_ImplSDL2_ProcessEvent(&e);
+        if (e.type == SDL_QUIT) quit = true;
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE && e.window.windowID == SDL_GetWindowID(m_window)) quit = true;
+        if (e.type == SDL_DROPFILE) {
+            m_droppedFiles.push_back(PathFromUtf8(e.drop.file));
+            SDL_free(e.drop.file);
+        }
+    }
+    return !quit;
+}
 
-    BeginDrawing();
-    ClearBackground(Theme::Rl(Theme::kBase));
-    rlImGuiBegin();
+void EditorApp::Frame() {
+    const auto now = std::chrono::steady_clock::now();
+    double dt = 1.0 / 60.0;
+    if (m_hasLastTime) dt = std::chrono::duration<double>(now - m_lastTime).count();
+    m_lastTime = now;
+    m_hasLastTime = true;
+
+    const bool focused = (SDL_GetWindowFlags(m_window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    m_state.Update(static_cast<float>(std::min(dt, 0.25)), focused);
+
+    ImGui_ImplSDLRenderer2_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
+    ImGui::NewFrame();
 
     DrawMenuBar();
     DrawToolbar();
@@ -126,8 +168,12 @@ void EditorApp::Frame() {
     HandleShortcuts();
     m_state.CommitPending(ImGui::IsAnyItemActive());
 
-    rlImGuiEnd();
-    EndDrawing();
+    ImGui::Render();
+    const Color bg = Theme::Rl(Theme::kBase);
+    SDL_SetRenderDrawColor(m_renderer, bg.r, bg.g, bg.b, 255);
+    SDL_RenderClear(m_renderer);
+    ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), m_renderer);
+    SDL_RenderPresent(m_renderer);
 
     HandleFileDrop();
     UpdateTitle();
@@ -330,10 +376,11 @@ void EditorApp::HandleShortcuts() {
 }
 
 void EditorApp::HandleFileDrop() {
-    if (!IsFileDropped()) return;
-    FilePathList files = LoadDroppedFiles();
-    for (unsigned i = 0; i < files.count; ++i) {
-        const fs::path src = PathFromUtf8(files.paths[i]);
+    if (m_droppedFiles.empty()) return;
+    std::vector<fs::path> files;
+    files.swap(m_droppedFiles);
+    bool imported = false;
+    for (const fs::path& src : files) {
         std::error_code ec;
         if (src.extension() == ".blokkproject" || (fs::is_directory(src, ec) && !fs::is_empty(src, ec))) {
             ConfirmThen([this, src] { OpenProjectAndRemember(src); });
@@ -343,18 +390,19 @@ void EditorApp::HandleFileDrop() {
         const fs::path dest = m_state.assets.Root() / src.filename();
         fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
         if (ec) LogError("Import failed: " + ec.message());
-        else LogInfo("Imported " + PathUtf8(src.filename()));
+        else { LogInfo("Imported " + PathUtf8(src.filename())); imported = true; }
     }
-    UnloadDroppedFiles(files);
-    m_state.assets.ReloadTextures();
-    m_state.assetsDirty = true;
+    if (imported) {
+        m_state.assets.ReloadTextures();
+        m_state.assetsDirty = true;
+    }
 }
 
 void EditorApp::UpdateTitle() {
     const std::string t = std::format("{}{} - {} - Blokk Editor", m_state.scene.name, m_state.scene.dirty ? "*" : "", m_state.project.settings.name);
     if (t != m_title) {
         m_title = t;
-        SetWindowTitle(m_title.c_str());
+        SDL_SetWindowTitle(m_window, m_title.c_str());
     }
 }
 
@@ -396,7 +444,7 @@ void EditorApp::DrawModals() {
             m_textBuf = PathUtf8(m_state.project.root);
         } else if (m_modal == Modal::NewProject) {
             m_textBuf = "MyGame";
-            m_textBuf2 = PathUtf8(PathFromUtf8(GetApplicationDirectory()) / "Projects");
+            m_textBuf2 = PathUtf8(PathFromUtf8(AppDir()) / "Projects");
         }
         ImGui::OpenPopup(ModalName(static_cast<int>(m_modal)));
     }

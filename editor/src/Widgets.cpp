@@ -1,8 +1,6 @@
 #include "Widgets.hpp"
 #include "Theme.hpp"
 
-#include <rlImGui.h>
-
 #include <cctype>
 
 namespace UI {
@@ -217,8 +215,8 @@ bool ContainsNoCase(const std::string& hay, const std::string& needle) {
     return it != hay.end();
 }
 
-void DrawTextureFit(const Texture2D& tex, ImVec2 boxMin, ImVec2 boxSize) {
-    if (tex.width <= 0 || tex.height <= 0) return;
+void DrawTextureFit(const Texture& tex, ImVec2 boxMin, ImVec2 boxSize) {
+    if (!tex.IsValid() || tex.width <= 0 || tex.height <= 0) return;
     float s = std::min(boxSize.x / static_cast<float>(tex.width), boxSize.y / static_cast<float>(tex.height));
     if (s >= 1.0f) s = std::floor(s);
     const int dw = std::max(1, static_cast<int>(static_cast<float>(tex.width) * s));
@@ -226,7 +224,8 @@ void DrawTextureFit(const Texture2D& tex, ImVec2 boxMin, ImVec2 boxSize) {
     const ImVec2 saved = ImGui::GetCursorScreenPos();
     ImGui::SetCursorScreenPos(ImVec2(std::floor(boxMin.x + (boxSize.x - static_cast<float>(dw)) * 0.5f),
                                      std::floor(boxMin.y + (boxSize.y - static_cast<float>(dh)) * 0.5f)));
-    rlImGuiImageSize(&tex, dw, dh);
+    // Dear ImGui's SDL_Renderer backend treats an ImTextureID as an SDL_Texture*.
+    ImGui::Image(reinterpret_cast<ImTextureID>(tex.handle), ImVec2(static_cast<float>(dw), static_cast<float>(dh)));
     ImGui::SetCursorScreenPos(saved);
 }
 

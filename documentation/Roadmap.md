@@ -6,7 +6,7 @@ Plans can change. Each milestone ends with something you can run.
 - Fix all **Blockers** and **Crashes** in [Known Issues](KnownIssues.md).
 - Fix collision duplication (G1), update callbacks (G2), frame clear/UI split (G3).
 - Delete copy/move on `Engine` and `GameObject`; object destruction.
-- CMake example target; pin raylib/xsimd.
+- CMake example target (done: `examples/mario`); pin SDL2/xsimd/spdlog to release tags.
 - Pong example in `examples/`.
 - Tests (chunk coordinates, collision resolution, animation bounds) and CI on three OSes.
 - **Tag `v0.1.0`.**

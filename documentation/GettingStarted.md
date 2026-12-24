@@ -1,132 +1,140 @@
 # Getting Started
 
+This guide takes you from an empty folder to a running window in about ten minutes.
+
 ## 1. Requirements
 
-| Requirement | Version |
+| You need | Notes |
 |---|---|
-| C++ compiler | C++20 with `<format>`: GCC 13+, Clang 17+, MSVC 2019 16.10+ |
-| CMake | 3.15 or newer |
-| Git | Any recent version (dependencies are submodules) |
-| Graphics | OpenGL-capable GPU/driver (required by raylib) |
+| A C++20 compiler | GCC 13+, Clang 17+ or MSVC 2022 (needs `<format>`) |
+| CMake 3.21+ | |
+| Git | to fetch the submodules |
+| A display and audio device | the engine falls back to a software renderer and runs without sound if one is missing |
 
-On Linux, raylib also needs its usual system packages (X11/Wayland, OpenGL, ALSA or similar). See the [raylib build notes](https://github.com/raysan5/raylib/wiki) for your distribution.
+On Linux you need the usual SDL2 build prerequisites: a C++ toolchain, and development packages for X11 or Wayland, ALSA or PulseAudio. SDL2 itself is built from source as a submodule, so you don't install it system-wide.
 
-## 2. Get the code
-
-Dependencies are Git submodules, so clone recursively:
+## 2. Get the engine
 
 ```bash
-git clone --recurse-submodules https://github.com/hammykat/Blokk-Lite.git
+git clone --recursive https://github.com/Aosmic-S/Blokk-Lite.git
 cd Blokk-Lite
 ```
 
-If you already cloned without `--recurse-submodules`:
+If you already cloned without `--recursive`:
 
 ```bash
 git submodule update --init --recursive
 ```
 
-## 3. Build
+## 3. Build and test the engine
 
 ```bash
-cmake -S . -B build
-cmake --build build --config Release
+cmake -S . -B build -DBLOKK_BUILD_TESTS=ON -DBLOKK_BUILD_EXAMPLES=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-This builds raylib, xsimd and the `BlokkLite` static library.
+The tests run headless (SDL's dummy video and audio drivers are set for you). A green run means the engine works on your machine.
 
-> SIMD note: `xsimd` only uses instruction sets enabled at compile time. For AVX2, add `-mavx2` (GCC/Clang) or `/arch:AVX2` (MSVC) to your compile flags. Without it you get the baseline (SSE2 on x86-64).
+To play the example game:
 
-## 4. Use Blokk Lite in your own project
-
-Put Blokk Lite in your repo (as a submodule or a copy), then in your `CMakeLists.txt`:
-
-```cmake
-cmake_minimum_required(VERSION 3.15)
-project(MyGame)
-
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-add_subdirectory(external/Blokk-Lite)
-
-add_executable(MyGame main.cpp)
-target_link_libraries(MyGame PRIVATE BlokkLite)   # also brings raylib and xsimd
+```bash
+./build/examples/mario/BlokkMario
 ```
 
-In your code:
+Arrow keys or A/D to run, Space or W to jump, stomp the Grumps from above, and collect the coins to reach the flag.
 
-```cpp
-#include <BlokkLite.hpp>
-```
+## 4. Your first program
 
-That one include gives you `Engine`, `GameObject`, the types, and raylib (`raylib.h`).
-
-## 5. Your first program
+Create `main.cpp` in a new folder. This is `documentation/Template.cpp`, which compiles as written:
 
 ```cpp
 #include <BlokkLite.hpp>
 
-int main() {
-    // 1. Window FIRST. Textures and the OpenGL context need it.
-    InitWindow(800, 450, "My Game");
-    SetTargetFPS(60);
+int main()
+{
+	EngineConfig config;
+	config.title = "My Blokk Lite game";
+	config.width = 800;   // world view size in pixels
+	config.height = 450;
 
-    // 2. Engine (only one may exist at a time)
-    Engine engine{};
+	Engine engine(config);       // window, renderer and audio are created here
+	engine.SetGravity(1500.0f);  // pixels per second squared
 
-    // 3. Assets
-    engine.CreateAnimation({ "assets/player_0.png", "assets/player_1.png" }, "Player");
+	engine.CreateAnimation({ "assets/player_0.png", "assets/player_1.png" }, "Player", 6.0f);
+	engine.LoadSound("assets/jump.wav", "Jump", 4);
 
-    // 4. Objects
-    ObjectCreationData data{
-        .position      = { 100.0f, 100.0f },
-        .velocity      = { 50.0f, 0.0f },     // pixels per second
-        .frameNumber   = 0,
-        .animationName = "Player"
-    };
-    GameObject player(data);
+	// A floor: static objects never move
+	ObjectCreationData floorData{ .position = { 0, 400 } };
+	GameObject<ObjectType::Static> floor(floorData);
+	floor.SetCollisionRect(Rect{ 0, 0, 800, 50 });
 
-    // 5. Loop
-    while (!WindowShouldClose()) {
-        engine.ExecuteFrame();
-    }
+	// The player: dynamic objects are moved by the engine and collide with static ones
+	ObjectCreationData playerData{ .position = { 100, 100 }, .animationName = "Player" };
+	GameObject<ObjectType::Dynamic> player(playerData);
+	player.SetCollisionRect(Rect{ 0, 0, 32, 32 });
 
-    CloseWindow();
+	// ExecuteFrame() reads input, runs this function, updates the world and draws it
+	while (engine.ExecuteFrame(nullptr, [&](float /*dt*/) {
+		vec2 velocity = player.GetVelocity();
+		velocity.x = 0.0f;
+		if (engine.IsKeyDown(SDL_SCANCODE_RIGHT)) velocity.x += 220.0f;
+		if (engine.IsKeyDown(SDL_SCANCODE_LEFT))  velocity.x -= 220.0f;
+		if (engine.IsKeyPressed(SDL_SCANCODE_SPACE) && player.IsOnGround()) {
+			velocity.y = -550.0f;
+			engine.PlaySoundEffect("Jump");
+		}
+		player.SetVelocity(velocity);
+	})) {
+	}
+	return 0;
 }
 ```
 
-Rules to remember:
+Put two small PNG images named `player_0.png` and `player_1.png`, plus a `jump.wav`, in an `assets/` folder next to the executable.
 
-1. Call `InitWindow()` **before** creating animations. Loading a texture without a window throws.
-2. Create the `Engine` **before** any `GameObject`. Objects register themselves with the active engine.
-3. Only **one** `Engine` should exist at a time.
-4. Don't copy or move `Engine` or `GameObject` instances. The engine keeps pointers into them.
-5. Shutdown order is safe either way: if the window is already closed when the `Engine` is destroyed, it skips unloading textures (the OpenGL context has already released them).
+Its `CMakeLists.txt`:
 
-## 6. Project layout
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(MyGame LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
 
-```
-Blokk-Lite/
-├── include/BlokkLite.hpp      Public header (include this)
-├── src/                       Engine implementation
-│   ├── Engine.hpp             Engine class
-│   ├── GameObject.hpp         GameObject class
-│   ├── Types.hpp              vec2, Rect, Handle, ObjectCreationData
-│   ├── coordinate_tree.hpp    CoordinateTree2D (chunk storage)
-│   ├── Systems.cpp            Movement, collisions, animation, rendering
-│   ├── ObjectHandling.cpp     Adding objects and collision rects
-│   ├── Animation.cpp          Animation loading/storage
-│   ├── Sound.cpp              Audio (miniaudio)
-│   └── MiniaudioImpl.cpp      miniaudio implementation (kept separate on purpose)
-├── vendor/                    raylib, xsimd, miniaudio, tsl
-├── documentation/             These docs and Template.cpp
-├── CMakeLists.txt
-└── LICENSE
+add_subdirectory(path/to/Blokk-Lite)
+
+add_executable(MyGame main.cpp)
+target_link_libraries(MyGame PRIVATE BlokkLite)
 ```
 
-## 7. Next steps
+Build and run it:
 
-- [Guides](Guides.md): objects, animation, sound, collisions
-- [API Reference](API.md)
-- [Known Issues](KnownIssues.md)
+```bash
+cmake -S . -B build && cmake --build build && ./build/MyGame
+```
+
+## 5. The rules that matter
+
+1. **Create the `Engine` first.** `GameObject`s and animations need it to exist.
+2. **Load animations and sounds after the `Engine` exists.** Textures need the renderer, so loading them in a headless engine throws.
+3. **Keep the `Engine` alive while objects exist.** Destroy your `GameObject`s before the engine, or let them go out of scope in the same block.
+4. **Don't copy or move engine objects.** `Engine` and `GameObject` are non-copyable.
+5. **Put game logic in the `ExecuteFrame` callback.** It runs before physics each frame, so velocities you set take effect in the same frame.
+
+## 6. Where to go next
+
+- [Guides](Guides.md): step-by-step recipes (platformers, enemies, triggers, HUD text, touch controls).
+- [API reference](API.md): every public function and type.
+- [Architecture](Architecture.md): how the engine stores and updates objects.
+- [Android](Android.md): building for phones and tablets.
+- [Editor design](EditorDesign.md): the visual scene editor.
+- [Known issues](KnownIssues.md): what is not done yet.
+
+## Common errors
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Engine not created before creating GameObject` | A `GameObject` was built before the `Engine` | Move the `Engine` declaration above it |
+| `Failed to load image: ...` | Wrong path, or the file isn't a supported image | Check the path relative to the executable's folder |
+| `needs a renderer, but this Engine is headless` | Loading textures in a headless engine | Create a normal (non-headless) `Engine` |
+| `Animation '...' does not exist` | `SetAnimation` with a name that was never created | Check the spelling in `CreateAnimation` |
+| Build fails with `submodule ... not found` | Repo cloned without submodules | `git submodule update --init --recursive` |

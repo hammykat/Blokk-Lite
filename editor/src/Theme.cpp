@@ -7,17 +7,30 @@ bool FileExists(const std::string& p) {
     std::error_code ec;
     return fs::exists(PathFromUtf8(p), ec);
 }
+
+// Base path of the executable (SDL_GetBasePath allocates; must be freed).
+std::string AppDir() {
+    char* p = SDL_GetBasePath();
+    std::string s = p ? p : "./";
+    if (p) SDL_free(p);
+    return s;
+}
 } // namespace
 
 float Theme::Scale() { return g_scale; }
 
-void Theme::LoadFonts() {
-    g_scale = std::max(1.0f, GetWindowScaleDPI().x);
+void Theme::LoadFonts(SDL_Window* window) {
+    // SDL2 has no per-window DPI scale; approximate it from the display's DPI (96 = 100%).
+    float ddpi = 96.0f;
+    const int display = window ? SDL_GetWindowDisplayIndex(window) : 0;
+    SDL_GetDisplayDPI(display, &ddpi, nullptr, nullptr);
+    g_scale = std::max(1.0f, ddpi / 96.0f);
+
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
 
     const float px = std::round(14.0f * g_scale);
-    const std::string appDir = GetApplicationDirectory();
+    const std::string appDir = AppDir();
     // Drop Inter-Regular.ttf next to the executable (fonts/) to use it. Otherwise use a system UI font.
     const std::vector<std::string> candidates = {
         appDir + "fonts/Inter-Regular.ttf",

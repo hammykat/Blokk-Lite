@@ -17,15 +17,17 @@ class AssetRegistry {
 public:
     void SetRoot(const fs::path& assetsDir) { m_root = assetsDir; }
     const fs::path& Root() const { return m_root; }
+    void SetRenderer(SDL_Renderer* renderer) { m_renderer = renderer; } // needed to upload textures
 
     std::vector<AssetItem> List(const std::string& folderRel) const;
     static AssetKind Classify(const fs::path& p);
 
-    const Texture2D* GetTexture(const std::string& rel) const; // nullptr if missing or unreadable
-    void ReloadTextures();                                      // unload cache; textures reload lazily
-    void Shutdown() { ReloadTextures(); }                       // must run while the window is still open
+    const Texture* GetTexture(const std::string& rel) const; // nullptr if missing or unreadable
+    void ReloadTextures();                                    // unload cache; textures reload lazily
+    void Shutdown() { ReloadTextures(); }                     // must run while the renderer is still alive
 
 private:
     fs::path m_root;
-    mutable std::unordered_map<std::string, Texture2D> m_textures;
+    SDL_Renderer* m_renderer = nullptr;
+    mutable std::unordered_map<std::string, Texture> m_textures;
 };

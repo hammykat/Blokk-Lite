@@ -24,7 +24,7 @@ bool ContainsNoCase(const std::string& hay, const std::string& needle);
 
 // Draws a texture scaled to fit a box (integer upscaling keeps pixel art crisp). The cursor is restored afterwards,
 // but the texture becomes the "last item": finish the tile with ImGui::Dummy() if you need item state.
-void DrawTextureFit(const Texture2D& tex, ImVec2 boxMin, ImVec2 boxSize);
+void DrawTextureFit(const Texture& tex, ImVec2 boxMin, ImVec2 boxSize);
 
 void Tooltip(const char* text);
 

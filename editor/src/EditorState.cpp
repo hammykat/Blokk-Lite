@@ -1,15 +1,57 @@
 #include "EditorState.hpp"
 #include "Console.hpp"
-#include "Serialization.hpp"
+#include "../../common/Serialization.hpp"
+
+#include <array>
+#include <fstream>
+#include <zlib.h>
 
 namespace {
 
-void MakeSprite(const fs::path& path, int w, int h, Color border, Color fill, Color detail) {
-    Image img = GenImageColor(w, h, border);
-    ImageDrawRectangle(&img, 2, 2, w - 4, h - 4, fill);
-    ImageDrawRectangle(&img, 6, 6, std::min(8, w - 12), std::min(8, h - 12), detail);
-    ExportImage(img, PathUtf8(path).c_str());
-    UnloadImage(img);
+// Writes a tiny flat-color PNG with a border and a highlight square, using zlib directly (stb_image is read-only).
+void WritePng(const fs::path& path, int w, int h, Color border, Color fill, Color detail) {
+    auto crc32_ = [](const std::vector<uint8_t>& d) { return crc32(0, d.data(), static_cast<uInt>(d.size())); };
+    auto writeChunk = [&](std::ofstream& f, const char* tag, const std::vector<uint8_t>& data) {
+        uint8_t len[4] = { static_cast<uint8_t>(data.size() >> 24), static_cast<uint8_t>(data.size() >> 16), static_cast<uint8_t>(data.size() >> 8), static_cast<uint8_t>(data.size()) };
+        f.write(reinterpret_cast<const char*>(len), 4);
+        std::vector<uint8_t> tagAndData(tag, tag + 4);
+        tagAndData.insert(tagAndData.end(), data.begin(), data.end());
+        f.write(reinterpret_cast<const char*>(tagAndData.data()), static_cast<std::streamsize>(tagAndData.size()));
+        const uint32_t crc = crc32_(tagAndData);
+        uint8_t c[4] = { static_cast<uint8_t>(crc >> 24), static_cast<uint8_t>(crc >> 16), static_cast<uint8_t>(crc >> 8), static_cast<uint8_t>(crc) };
+        f.write(reinterpret_cast<const char*>(c), 4);
+    };
+
+    std::vector<std::array<Color, 3>> grid; // unused, kept simple below
+    std::vector<uint8_t> raw;
+    for (int y = 0; y < h; ++y) {
+        raw.push_back(0); // filter: none
+        for (int x = 0; x < w; ++x) {
+            Color c = border;
+            const bool insideFill = x >= 2 && x < w - 2 && y >= 2 && y < h - 2;
+            const bool insideDetail = x >= 6 && x < 6 + std::min(8, w - 12) && y >= 6 && y < 6 + std::min(8, h - 12);
+            if (insideDetail) c = detail; else if (insideFill) c = fill;
+            raw.insert(raw.end(), { c.r, c.g, c.b, c.a });
+        }
+    }
+    uLongf boundLen = compressBound(static_cast<uLong>(raw.size()));
+    std::vector<uint8_t> compressed(boundLen);
+    compress(compressed.data(), &boundLen, raw.data(), static_cast<uLong>(raw.size()));
+    compressed.resize(boundLen);
+
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    std::ofstream f(path, std::ios::binary);
+    static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    f.write(reinterpret_cast<const char*>(sig), 8);
+    std::vector<uint8_t> ihdr = {
+        static_cast<uint8_t>(w >> 24), static_cast<uint8_t>(w >> 16), static_cast<uint8_t>(w >> 8), static_cast<uint8_t>(w),
+        static_cast<uint8_t>(h >> 24), static_cast<uint8_t>(h >> 16), static_cast<uint8_t>(h >> 8), static_cast<uint8_t>(h),
+        8, 6, 0, 0, 0
+    };
+    writeChunk(f, "IHDR", ihdr);
+    writeChunk(f, "IDAT", compressed);
+    writeChunk(f, "IEND", {});
 }
 
 std::string SanitizeName(std::string s) {
@@ -78,8 +120,8 @@ bool EditorState::CreateProject(const fs::path& parentDir, const std::string& ra
     if (ec) { LogError("Cannot create project folder: " + ec.message()); return false; }
 
     // Starter content so the first scene isn't empty.
-    MakeSprite(root / "assets/sprites/player.png", 32, 32, Color{ 28, 62, 110, 255 }, Color{ 76, 154, 255, 255 }, Color{ 220, 235, 255, 255 });
-    MakeSprite(root / "assets/sprites/crate.png", 32, 32, Color{ 110, 64, 20, 255 }, Color{ 214, 140, 56, 255 }, Color{ 245, 210, 150, 255 });
+    WritePng(root / "assets/sprites/player.png", 32, 32, Color{ 28, 62, 110, 255 }, Color{ 76, 154, 255, 255 }, Color{ 220, 235, 255, 255 });
+    WritePng(root / "assets/sprites/crate.png", 32, 32, Color{ 110, 64, 20, 255 }, Color{ 214, 140, 56, 255 }, Color{ 245, 210, 150, 255 });
 
     Project p;
     p.root = root;
@@ -240,7 +282,7 @@ const AnimationAsset* EditorState::FindAnimation(const std::string& name) const 
     return nullptr;
 }
 
-const Texture2D* EditorState::FrameTexture(const std::string& animation, int frame) const {
+const Texture* EditorState::FrameTexture(const std::string& animation, int frame) const {
     if (animation.empty()) return nullptr;
     const AnimationAsset* a = FindAnimation(animation);
     if (!a || a->frames.empty()) return nullptr;
@@ -291,7 +333,7 @@ bool EditorState::StartPlay() {
     if (mode != PlayMode::Stopped) return true;
     CommitPending(false);
     std::string err;
-    if (!play.Start(scene, project, err)) {
+    if (!play.Start(scene, project, renderer, err)) {
         LogError("Cannot enter Play mode: " + err);
         return false;
     }
@@ -325,9 +367,8 @@ void EditorState::StepPlay() {
     }
 }
 
-void EditorState::Update(float dt) {
+void EditorState::Update(float dt, bool focused) {
     // Like Unity: re-read assets when the editor window regains focus.
-    const bool focused = IsWindowFocused();
     if (focused && !m_wasFocused) {
         assets.ReloadTextures();
         assetsDirty = true;

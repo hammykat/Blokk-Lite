@@ -1,3 +1,5 @@
+> **Note:** the editor now uses Dear ImGui with its official SDL2 and SDL_Renderer backends, not rlImGui. The sections below are the original design notes, kept for reference; see `editor/README.md` for the current build and shortcuts.
+
 # Editor Design: BlokkEditor
 
 A plan for a professional, Unreal-style visual editor for Blokk Lite. Status: **design only**, scheduled after the v0.4 prerequisites in the [Roadmap](Roadmap.md).
@@ -18,7 +20,7 @@ A plan for a professional, Unreal-style visual editor for Blokk Lite. Status: **
 | Choice | Why |
 |---|---|
 | **Dear ImGui (docking branch)** | Dockable windows, multi-viewport, huge ecosystem, proven in many game editors. Immediate mode keeps editor code small. MIT licensed. |
-| **rlImGui** (raylib-extras) | Ready-made raylib backend for ImGui, so the editor reuses Blokk Lite's raylib window. |
+| **SDL2 backends** (official) | Dear ImGui's own SDL2 and SDL_Renderer backends, so the editor shares the engine's SDL window and renderer. |
 | **Font Awesome** (via `IconFontCppHeaders`) | Icons in toolbars, tabs and tree rows. |
 | **nlohmann/json** | Readable scene/project files that diff well in Git. |
 | **ImPlot** | Profiler graphs (frame time, per-system timing). |
@@ -32,7 +34,7 @@ Alternatives considered:
 | raygui | Too limited for docking, trees, property grids. |
 | Web UI (Electron/Tauri) | Large dependency, hard to share a GPU viewport with the engine. |
 
-Recommendation: **ImGui docking + rlImGui**, styled carefully (section 3).
+Recommendation: **ImGui docking + the SDL2 backends**, styled carefully (section 3).
 
 ## 3. Making it *look* professional
 
@@ -187,7 +189,7 @@ Include a `version` field from day one so formats can migrate.
 ```cmake
 option(BLOKK_BUILD_EDITOR "Build BlokkEditor" OFF)
 if (BLOKK_BUILD_EDITOR)
-    add_subdirectory(editor)      # ImGui, rlImGui, json as submodules
+    add_subdirectory(editor)      # Dear ImGui (fetched), SDL2 backends, zlib
 endif()
 ```
 

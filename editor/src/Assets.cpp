@@ -41,24 +41,20 @@ std::vector<AssetItem> AssetRegistry::List(const std::string& folderRel) const {
     return items;
 }
 
-const Texture2D* AssetRegistry::GetTexture(const std::string& rel) const {
-    if (rel.empty()) return nullptr;
+const Texture* AssetRegistry::GetTexture(const std::string& rel) const {
+    if (rel.empty() || m_renderer == nullptr) return nullptr;
     auto it = m_textures.find(rel);
     if (it == m_textures.end()) {
-        Texture2D tex{};
+        Texture tex{};
         std::error_code ec;
         const fs::path full = m_root / PathFromUtf8(rel);
-        if (fs::exists(full, ec)) {
-            tex = LoadTexture(PathUtf8(full).c_str());
-            if (tex.id != 0) SetTextureFilter(tex, TEXTURE_FILTER_POINT);
-        }
-        it = m_textures.emplace(rel, tex).first; // failures are cached as id 0 until the next reload
+        if (fs::exists(full, ec)) tex = LoadTextureFile(m_renderer, full); // nearest-neighbour by default: keeps pixel art crisp
+        it = m_textures.emplace(rel, tex).first; // failures are cached invalid until the next reload
     }
-    return it->second.id != 0 ? &it->second : nullptr;
+    return it->second.IsValid() ? &it->second : nullptr;
 }
 
 void AssetRegistry::ReloadTextures() {
-    for (auto& [rel, tex] : m_textures)
-        if (tex.id != 0) UnloadTexture(tex);
+    for (auto& [rel, tex] : m_textures) DestroyTexture(tex);
     m_textures.clear();
 }

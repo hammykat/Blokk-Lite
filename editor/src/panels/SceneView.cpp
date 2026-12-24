@@ -1,10 +1,9 @@
 #include "../EditorState.hpp"
 #include "../Panel.hpp"
+#include "../Draw.hpp"
 #include "../Renderer.hpp"
 #include "../Theme.hpp"
 #include "../Widgets.hpp"
-
-#include <rlImGui.h>
 
 namespace {
 
@@ -24,7 +23,7 @@ class SceneView final : public Panel {
 public:
     SceneView() : Panel("Scene") {}
     ~SceneView() override {
-        if (m_rt.id != 0) UnloadRenderTexture(m_rt);
+        if (m_rt.handle) DestroyTexture(m_rt);
     }
 
     void Draw(EditorState& st) override {
@@ -37,7 +36,7 @@ public:
             const ImVec2 avail = ImGui::GetContentRegionAvail();
             const int w = static_cast<int>(avail.x), h = static_cast<int>(avail.y);
             if (w >= 16 && h >= 16) {
-                EnsureTarget(w, h);
+                EnsureTarget(st, w, h);
                 m_origin = ImGui::GetCursorScreenPos();
                 m_size = ImVec2(static_cast<float>(w), static_cast<float>(h));
                 if (!m_camInit) { FitGame(st); m_camInit = true; }
@@ -50,8 +49,7 @@ public:
 
                 RenderTarget(st, w, h);
                 ImGui::SetCursorScreenPos(m_origin);
-                rlImGuiImageRect(&m_rt.texture, w, h,
-                    Rectangle{ 0, 0, static_cast<float>(m_rt.texture.width), -static_cast<float>(m_rt.texture.height) });
+                ImGui::Image(reinterpret_cast<ImTextureID>(m_rt.handle), ImVec2(static_cast<float>(w), static_cast<float>(h)));
                 HandleDrop(st);
                 DrawOverlay(st);
             }
@@ -70,10 +68,22 @@ private:
                         (s.y - m_origin.y - m_size.y * 0.5f) / m_cam.zoom + m_cam.y };
     }
 
-    void EnsureTarget(int w, int h) {
-        if (m_rt.id != 0 && m_rt.texture.width == w && m_rt.texture.height == h) return;
-        if (m_rt.id != 0) UnloadRenderTexture(m_rt);
-        m_rt = LoadRenderTexture(w, h);
+    void EnsureTarget(EditorState& st, int w, int h) {
+        if (m_rt.handle && m_rt.width == w && m_rt.height == h) return;
+        if (m_rt.handle) DestroyTexture(m_rt);
+        SDL_Texture* handle = SDL_CreateTexture(st.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
+        m_rt = Texture{ handle, w, h };
+    }
+
+    // Texture-local point/rect: the same relation as WorldToScreen minus the ImGui window's own on-screen origin,
+    // since the render target's (0,0) sits where the panel's widget begins.
+    ImVec2 ToTargetPoint(float wx, float wy) const {
+        const ImVec2 s = WorldToScreen(wx, wy);
+        return ImVec2(s.x - m_origin.x, s.y - m_origin.y);
+    }
+    Rectangle ToTargetRect(Rectangle r) const {
+        const ImVec2 a = ToTargetPoint(r.x, r.y);
+        return Rectangle{ a.x, a.y, r.width * m_cam.zoom, r.height * m_cam.zoom };
     }
 
     void FitGame(const EditorState& st) {
@@ -185,10 +195,12 @@ private:
         }
     }
 
+    static bool PointInRect(Vector2 p, Rectangle r) { return p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height; }
+
     EntityId Pick(const EditorState& st, Vector2 world) const {
         for (size_t i = st.scene.entities.size(); i-- > 0;) {
             const Entity& e = st.scene.entities[i];
-            if (CheckCollisionPointRec(world, Renderer::EntityBounds(st, e))) return e.id;
+            if (PointInRect(world, Renderer::EntityBounds(st, e))) return e.id;
         }
         return 0;
     }
@@ -315,7 +327,7 @@ private:
                 const std::string anim = st.EnsureAnimationForImage(rel);
                 const Vector2 w = ScreenToWorld(ImGui::GetIO().MousePos);
                 float hw = 0, hh = 0;
-                if (const Texture2D* t = st.assets.GetTexture(rel)) { hw = static_cast<float>(t->width) * 0.5f; hh = static_cast<float>(t->height) * 0.5f; }
+                if (const Texture* t = st.assets.GetTexture(rel)) { hw = static_cast<float>(t->width) * 0.5f; hh = static_cast<float>(t->height) * 0.5f; }
                 V2 pos{ w.x - hw, w.y - hh };
                 if (st.view.snap) {
                     const float g = static_cast<float>(std::max(1, st.project.settings.gridSize));
@@ -329,10 +341,9 @@ private:
     }
 
     // ---- rendering -------------------------------------------------------------------------------
-    static void DrawGridLines(float x0, float y0, float x1, float y1, float zoom, int grid) {
+    void DrawGridLines(SDL_Renderer* renderer, float x0, float y0, float x1, float y1, float zoom, int grid) const {
         float step = static_cast<float>(std::max(1, grid));
         while (step * zoom < 10.0f) step *= 2.0f;
-        const float px = 1.0f / zoom;
         const int ix0 = static_cast<int>(std::floor(x0 / step)), ix1 = static_cast<int>(std::ceil(x1 / step));
         const int iy0 = static_cast<int>(std::floor(y0 / step)), iy1 = static_cast<int>(std::ceil(y1 / step));
         if (ix1 - ix0 > 800 || iy1 - iy0 > 800) return;
@@ -340,59 +351,63 @@ private:
             if (i == 0) return Color{ 255, 255, 255, 46 };
             return (((i % 4) + 4) % 4 == 0) ? Color{ 255, 255, 255, 24 } : Color{ 255, 255, 255, 11 };
         };
-        for (int i = ix0; i <= ix1; ++i) DrawLineEx(Vector2{ i * step, y0 }, Vector2{ i * step, y1 }, px, color(i));
-        for (int i = iy0; i <= iy1; ++i) DrawLineEx(Vector2{ x0, i * step }, Vector2{ x1, i * step }, px, color(i));
+        for (int i = ix0; i <= ix1; ++i) {
+            const ImVec2 a = ToTargetPoint(i * step, y0), b = ToTargetPoint(i * step, y1);
+            SdlDraw::Line(renderer, a.x, a.y, b.x, b.y, color(i));
+        }
+        for (int i = iy0; i <= iy1; ++i) {
+            const ImVec2 a = ToTargetPoint(x0, i * step), b = ToTargetPoint(x1, i * step);
+            SdlDraw::Line(renderer, a.x, a.y, b.x, b.y, color(i));
+        }
     }
 
     void RenderTarget(EditorState& st, int w, int h) {
-        Camera2D cam{};
-        cam.offset = Vector2{ static_cast<float>(w) * 0.5f, static_cast<float>(h) * 0.5f };
-        cam.target = Vector2{ m_cam.x, m_cam.y };
-        cam.zoom = m_cam.zoom;
+        SDL_Renderer* renderer = st.renderer;
         const float px = 1.0f / m_cam.zoom;
         const float gw = static_cast<float>(st.project.settings.width), gh = static_cast<float>(st.project.settings.height);
         const float left = m_cam.x - static_cast<float>(w) * 0.5f * px, right = m_cam.x + static_cast<float>(w) * 0.5f * px;
         const float top = m_cam.y - static_cast<float>(h) * 0.5f * px, bottom = m_cam.y + static_cast<float>(h) * 0.5f * px;
 
-        BeginTextureMode(m_rt);
-        ClearBackground(Theme::Rl(Theme::kSceneBg));
-        BeginMode2D(cam);
+        SDL_Texture* previousTarget = SDL_GetRenderTarget(renderer);
+        SDL_SetRenderTarget(renderer, m_rt.handle);
+        const Color bg = Theme::Rl(Theme::kSceneBg);
+        SDL_SetRenderDrawColor(renderer, bg.r, bg.g, bg.b, 255);
+        SDL_RenderClear(renderer);
 
-        if (st.view.gameBounds) DrawRectangleRec(Rectangle{ 0, 0, gw, gh }, Renderer::ProjectBackground(st.project));
-        if (st.view.grid) DrawGridLines(left, top, right, bottom, m_cam.zoom, st.project.settings.gridSize);
-        if (st.view.gameBounds) DrawRectangleLinesEx(Rectangle{ 0, 0, gw, gh }, 2.0f * px, Color{ 255, 255, 255, 70 });
+        if (st.view.gameBounds) SdlDraw::FillRect(renderer, ToTargetRect(Rectangle{ 0, 0, gw, gh }), Renderer::ProjectBackground(st.project));
+        if (st.view.grid) DrawGridLines(renderer, left, top, right, bottom, m_cam.zoom, st.project.settings.gridSize);
+        if (st.view.gameBounds) SdlDraw::RectLines(renderer, ToTargetRect(Rectangle{ 0, 0, gw, gh }), Color{ 255, 255, 255, 70 });
 
         if (st.view.chunks) {
             const int cx0 = static_cast<int>(std::floor(left / kChunkSize)), cx1 = static_cast<int>(std::ceil(right / kChunkSize));
             const int cy0 = static_cast<int>(std::floor(top / kChunkSize)), cy1 = static_cast<int>(std::ceil(bottom / kChunkSize));
             if (cx1 - cx0 < 200 && cy1 - cy0 < 200) {
                 const Color c{ 255, 170, 50, 110 };
-                for (int i = cx0; i <= cx1; ++i) DrawLineEx(Vector2{ static_cast<float>(i * kChunkSize), top }, Vector2{ static_cast<float>(i * kChunkSize), bottom }, px, c);
-                for (int i = cy0; i <= cy1; ++i) DrawLineEx(Vector2{ left, static_cast<float>(i * kChunkSize) }, Vector2{ right, static_cast<float>(i * kChunkSize) }, px, c);
+                for (int i = cx0; i <= cx1; ++i) { const ImVec2 a = ToTargetPoint(static_cast<float>(i * kChunkSize), top), b = ToTargetPoint(static_cast<float>(i * kChunkSize), bottom); SdlDraw::Line(renderer, a.x, a.y, b.x, b.y, c); }
+                for (int i = cy0; i <= cy1; ++i) { const ImVec2 a = ToTargetPoint(left, static_cast<float>(i * kChunkSize)), b = ToTargetPoint(right, static_cast<float>(i * kChunkSize)); SdlDraw::Line(renderer, a.x, a.y, b.x, b.y, c); }
             }
         }
 
-        Renderer::DrawEntities(st, true, px);
+        Renderer::DrawEntities(st, true, renderer, [&](Rectangle r) { return ToTargetRect(r); });
 
         if (st.view.hitboxes) {
             for (const Entity& e : st.scene.entities) {
                 if (!e.hasHitbox) continue;
                 const V2 p = Renderer::EffectivePosition(st, e);
-                const Rectangle r{ p.x + static_cast<float>(e.hitbox.x), p.y + static_cast<float>(e.hitbox.y),
-                                   static_cast<float>(e.hitbox.w), static_cast<float>(e.hitbox.h) };
-                if (e.id == st.selected) DrawRectangleRec(r, Theme::Rl(Theme::kHitbox, 28));
-                DrawRectangleLinesEx(r, px * 1.5f, Theme::Rl(Theme::kHitbox, e.active ? 210 : 90));
+                const Rectangle r = ToTargetRect(Rectangle{ p.x + static_cast<float>(e.hitbox.x), p.y + static_cast<float>(e.hitbox.y),
+                                                            static_cast<float>(e.hitbox.w), static_cast<float>(e.hitbox.h) });
+                if (e.id == st.selected) SdlDraw::FillRect(renderer, r, Theme::Rl(Theme::kHitbox, 28));
+                SdlDraw::RectLines(renderer, r, Theme::Rl(Theme::kHitbox, e.active ? 210 : 90));
             }
         }
 
         if (const Entity* sel = st.Selected()) {
             Rectangle b = Renderer::EntityBounds(st, *sel);
             b.x -= px; b.y -= px; b.width += 2 * px; b.height += 2 * px;
-            DrawRectangleLinesEx(b, 2.0f * px, Theme::Rl(Theme::kAccent));
+            SdlDraw::RectLines(renderer, ToTargetRect(b), Theme::Rl(Theme::kAccent));
         }
 
-        EndMode2D();
-        EndTextureMode();
+        SDL_SetRenderTarget(renderer, previousTarget);
     }
 
     void DrawOverlay(EditorState& st) {
@@ -467,7 +482,7 @@ private:
         }
     }
 
-    RenderTexture2D m_rt{};
+    Texture m_rt{};
     ViewCam m_cam;
     bool m_camInit = false;
     bool m_hovered = false;

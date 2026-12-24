@@ -1,10 +1,9 @@
+#include "../Draw.hpp"
 #include "../EditorState.hpp"
 #include "../Panel.hpp"
 #include "../Renderer.hpp"
 #include "../Theme.hpp"
 #include "../Widgets.hpp"
-
-#include <rlImGui.h>
 
 namespace {
 
@@ -14,7 +13,7 @@ class GameView final : public Panel {
 public:
     GameView() : Panel("Game") {}
     ~GameView() override {
-        if (m_rt.id != 0) UnloadRenderTexture(m_rt);
+        if (m_rt.handle) DestroyTexture(m_rt);
     }
 
     void Draw(EditorState& st) override {
@@ -30,9 +29,10 @@ public:
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 dl->AddRectFilled(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), Theme::U32(Theme::kBase));
 
-                if (m_rt.id == 0 || m_rt.texture.width != gw || m_rt.texture.height != gh) {
-                    if (m_rt.id != 0) UnloadRenderTexture(m_rt);
-                    m_rt = LoadRenderTexture(gw, gh);
+                if (!m_rt.handle || m_rt.width != gw || m_rt.height != gh) {
+                    if (m_rt.handle) DestroyTexture(m_rt);
+                    SDL_Texture* handle = SDL_CreateTexture(st.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, gw, gh);
+                    m_rt = Texture{ handle, gw, gh };
                     m_valid = false;
                 }
                 Render(st);
@@ -43,8 +43,7 @@ public:
                 const int dh = std::max(1, static_cast<int>(static_cast<float>(gh) * scale));
                 ImGui::SetCursorScreenPos(ImVec2(std::floor(origin.x + (avail.x - static_cast<float>(dw)) * 0.5f),
                                                  std::floor(origin.y + (avail.y - static_cast<float>(dh)) * 0.5f)));
-                rlImGuiImageRect(&m_rt.texture, dw, dh,
-                    Rectangle{ 0, 0, static_cast<float>(m_rt.texture.width), -static_cast<float>(m_rt.texture.height) });
+                ImGui::Image(reinterpret_cast<ImTextureID>(m_rt.handle), ImVec2(static_cast<float>(dw), static_cast<float>(dh)));
 
                 const std::string info = std::format("{} x {}   {:.0f} FPS   {} object(s)", gw, gh, ImGui::GetIO().Framerate,
                                                      st.mode == PlayMode::Stopped ? st.scene.entities.size() : st.play.ObjectCount());
@@ -60,17 +59,20 @@ private:
     void Render(EditorState& st) {
         const Color bg = Renderer::ProjectBackground(st.project);
         if (st.mode == PlayMode::Stopped) {
-            BeginTextureMode(m_rt);
-            ClearBackground(bg);
-            Renderer::DrawEntities(st, false, 1.0f);
-            EndTextureMode();
+            SDL_Texture* previousTarget = SDL_GetRenderTarget(st.renderer);
+            SDL_SetRenderTarget(st.renderer, m_rt.handle);
+            SDL_SetRenderDrawColor(st.renderer, bg.r, bg.g, bg.b, 255);
+            SDL_RenderClear(st.renderer);
+            // 1:1 with the game resolution: world coordinates already equal target pixels, so no transform is needed.
+            Renderer::DrawEntities(st, false, st.renderer, [](Rectangle r) { return r; });
+            SDL_SetRenderTarget(st.renderer, previousTarget);
         } else if (st.mode == PlayMode::Playing || st.TakeRenderRequest() || !m_valid) {
-            st.play.Render(m_rt, bg);
+            st.play.Render(m_rt.handle, bg);
         }
         m_valid = true;
     }
 
-    RenderTexture2D m_rt{};
+    Texture m_rt{};
     bool m_valid = false;
 };
 

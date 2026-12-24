@@ -4,8 +4,6 @@
 #include "../Widgets.hpp"
 
 #include <imgui_stdlib.h>
-#include <rlImGui.h>
-
 namespace {
 
 // Animations are named lists of image frames (the engine's CreateAnimation). Drag images in from the Project panel.
@@ -94,7 +92,7 @@ private:
             }
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->AddRectFilled(p, ImVec2(p.x + box, p.y + box), hov ? Theme::U32(Theme::kHover) : Theme::U32(Theme::kInput), Theme::S(2));
-            if (const Texture2D* t = st.assets.GetTexture(anim->frames[i])) UI::DrawTextureFit(*t, ImVec2(p.x + 4, p.y + 4), ImVec2(box - 8, box - 8));
+            if (const Texture* t = st.assets.GetTexture(anim->frames[i])) UI::DrawTextureFit(*t, ImVec2(p.x + 4, p.y + 4), ImVec2(box - 8, box - 8));
             const std::string idx = std::to_string(i);
             dl->AddText(ImVec2(p.x + (box - ImGui::CalcTextSize(idx.c_str()).x) * 0.5f, p.y + box + Theme::S(2)), Theme::U32(Theme::kTextDim), idx.c_str());
             ImGui::SetCursorScreenPos(p);

@@ -1,10 +1,6 @@
 # Known Issues
 
-A list of current defects and limitations, found by compiling every source file with g++ 13 (`-std=c++20`) against current raylib and xsimd and by reading the code. The rest of the documentation describes the **intended** behavior; where the code differs, it is listed here.
-
-> Blockers (B1-B3) have been fixed so the engine compiles cleanly. 
-> Crashes (C1-C7) have been almost fixed and will be reviewed soon.
-> Some of the other bugs have already been fixed but not verified
+A list of current defects and limitations, found by compiling the sources with g++ 13 (`-std=c++20`) and by reading the code. The SDL2 port has been checked against the real libSDL2 runtime with the test suite; the editor and Android builds have not yet been compiled on their target platforms. The rest of the documentation describes the **intended** behavior; where the code differs, it is listed here.
 
 Severity: **Blocker** = does not build; **Crash** = undefined behavior or crash at runtime; **Bug** = wrong behavior; **Limitation** = missing feature.
 
@@ -36,7 +32,7 @@ With B1-B3 fixed, all source files compile (verified).
 |---|---|---|---|
 | G1 | `Systems.cpp` `RunCollisions` | For each neighbor chunk the combined list (current + neighbor) is re-checked all-pairs, so pairs inside the current chunk are resolved again for every neighbor (duplicate push-out and duplicate callbacks). | Test current chunk against itself once, then current x neighbor only. |
 | G2 | `ExecuteFrame` | `RunUpdateFunction` is never called, so `SetUpdateFunction` callbacks never run. | Call update callbacks at the start of the frame. |
-| G3 | `ExecuteFrame` | No `ClearBackground`, so frames smear. `BeginDrawing/EndDrawing` are inside the engine, so you can't draw text/UI on top. | Split into `Update()` and `Render()`, or a clear-color setting. |
+| G3 | ~~`ExecuteFrame` had no clear and blocked HUD drawing.~~ | Fixed: the frame clears, draws the world, then calls your HUD callback (`ExecuteFrame(drawHud, beforeUpdate)`). |
 | G4 | `UpdateFrameNumbers` | Animations advance one frame **per engine frame**, so they play at the display rate with no timing control. | Per-animation frames-per-second and a timer. |
 | G5 | `RunCollisionsForObjects` | The velocity arrays are indexed with the loop indices (`XVelocities[i]`), not the object's velocity index (values are currently unused). | Use `data.velocity` / `otherData.velocity` or remove. |
 | G6 | `Engine.hpp` | `CollisionChunkSize = 1024` is declared but unused. The kernel uses 512 (`>> 9`). | Single constant. |
@@ -47,11 +43,11 @@ With B1-B3 fixed, all source files compile (verified).
 
 | ID | Problem | Fix |
 |---|---|---|
-| D1 | `CMakeLists.txt` comment says "Create executable" but it creates a library; there is no example target. | Add `add_executable(Example documentation/Template.cpp)` behind an option. |
-| D2 | raylib and xsimd are unpinned submodules (`main`). | Pin to release tags. |
-| D3 | Possible duplicate `miniaudio` symbols when using raylib's own audio. | Don't mix, or disable raylib's audio module. |
+| D1 | ~~No example target.~~ | Fixed: `examples/mario` builds with `BLOKK_BUILD_EXAMPLES`; `documentation/Template.cpp` is the quick-start. |
+| D2 | `vendor/SDL` tracks branch `SDL2` and `xsimd`/`spdlog` track their default branches, so builds are not reproducible. | Pin each submodule to a release tag. |
+| D3 | ~~Possible duplicate `miniaudio` symbols with raylib.~~ | Resolved: raylib is removed. |
 | D4 | Everything is in the global namespace (`Engine`, `Rect`, `Handle`, `vec2`). | Move into `namespace Blokk`. |
-| D5 | No tests, no CI. | Add doctest/Catch2 and GitHub Actions (Windows, Linux, macOS). |
+| D5 | Tests exist (`tests/`, 25 cases) but there is no CI yet. | Add GitHub Actions (Windows, Linux, macOS, Android NDK). |
 | D6 | `Use.md` has a stray ```` ```j ```` and outdated notes (hitbox, `OnCollision` pointer vs reference). | Superseded by this documentation set. |
 | D7 | `xsimd` uses only instruction sets enabled at compile time. | Document `-mavx2` / `/arch:AVX2`. |
 
@@ -61,6 +57,11 @@ With B1-B3 fixed, all source files compile (verified).
 - No sprite sheets, rotation, scale, tint or draw layers.
 - No object destruction API (see C7).
 - Single engine instance, single thread.
+- Positions are `float`; hitbox `Rect` is `int`.
 - No camera, tilemap, UI or scene system.
 
 See the [Roadmap](Roadmap.md) for when these are planned.
+| D6 | The editor (`BLOKK_BUILD_EDITOR`) was ported from raylib to SDL2 but has not been built against real Dear ImGui yet. | Build it on each platform and fix first-build errors. |
+| D7 | Android has CMake and code support but has not been built or run on a device. | Build the APK per `documentation/Android.md`. |
+| D8 | Tile layers are drawn but have no collision; games build their own colliders. | Add per-tile collision flags if needed. |
+| D9 | Scene-view lines in the editor are 1 px (SDL has no line-thickness primitive). | Cosmetic; draw thick lines as rectangles if needed. |
