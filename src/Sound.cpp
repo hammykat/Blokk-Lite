@@ -1,105 +1,80 @@
 #include "Engine.hpp"
-#include "GameObject.hpp"
+#include "FileIO.hpp"
 
 #include <spdlog/spdlog.h>
-
-#include <iostream>
 #include <format>
 
-// Loads a sound from a filepath
 void Engine::LoadSound(const std::filesystem::path& path, const std::string& name, uint32_t maxConcurrentInstances)
 {
-    if (m_SoundNames.contains(name) || maxConcurrentInstances == 0)
-        return; // Already loaded or doesn't have to load
+    if (m_SoundNames.contains(name) || maxConcurrentInstances == 0) return;
+    if (!m_AudioOk) { spdlog::warn("Sound '{}' not loaded: there is no audio engine", name); return; }
 
-    ma_sound sound;
-    ma_uint32 flags = MA_SOUND_FLAG_DECODE;
+    std::vector<uint8_t> bytes;
+    std::string error;
+    if (!ReadFileBytes(path, bytes, &error)) { spdlog::error("ERROR: Failed to load audio file: {}", error); return; }
 
-    // Load the first sound
-    if (ma_sound_init_from_file(&m_AudioEngine, path.string().c_str(), flags, nullptr, nullptr, &sound) != MA_SUCCESS) {
-		spdlog::error("ERROR: Failed to load audio file at path: {}", path.string());
+    ma_decoder_config decoderConfig = ma_decoder_config_init(ma_format_f32, ma_engine_get_channels(&m_AudioEngine), ma_engine_get_sample_rate(&m_AudioEngine));
+    ma_uint64 frames = 0;
+    void* pcm = nullptr;
+    if (ma_decode_memory(bytes.data(), bytes.size(), &decoderConfig, &frames, &pcm) != MA_SUCCESS || pcm == nullptr) {
+        spdlog::error("ERROR: Failed to decode audio file at path: {}", path.string());
         return;
     }
 
-    uint32_t idx = static_cast<uint32_t>(m_Sounds.size());
-    m_SoundNames[name] = idx;
-
-    m_Sounds.emplace_back();
-    std::vector<ma_sound>& soundInstances = m_Sounds[m_SoundNames[name]];
-    soundInstances.resize(maxConcurrentInstances);
-
-    // Copy the sound into the other slots
+    SoundPool pool;
+    pool.pcm = pcm;
+    pool.frames = frames;
     for (uint32_t i = 0; i < maxConcurrentInstances; i++) {
-        ma_sound_init_copy(&m_AudioEngine, &sound, flags, nullptr, &soundInstances[i]);
+        auto buffer = std::make_unique<ma_audio_buffer>();
+        ma_audio_buffer_config bufferConfig = ma_audio_buffer_config_init(ma_format_f32, ma_engine_get_channels(&m_AudioEngine), frames, pcm, nullptr);
+        if (ma_audio_buffer_init(&bufferConfig, buffer.get()) != MA_SUCCESS) break;
+
+        auto sound = std::make_unique<ma_sound>();
+        if (ma_sound_init_from_data_source(&m_AudioEngine, buffer.get(), 0, nullptr, sound.get()) != MA_SUCCESS) {
+            ma_audio_buffer_uninit(buffer.get());
+            break;
+        }
+        pool.buffers.push_back(std::move(buffer));
+        pool.instances.push_back(std::move(sound));
     }
 
-    // Add it all at once
-    m_SoundPoolSizes[m_SoundNames[name]] += maxConcurrentInstances;
-	spdlog::info("Successfully loaded sound at path '{}' with {} instances", name, maxConcurrentInstances);
+    if (pool.instances.empty()) { ma_free(pcm, nullptr); spdlog::error("ERROR: Failed to create sound instances for '{}'", name); return; }
+
+    const size_t created = pool.instances.size();
+    m_SoundNames[name] = static_cast<uint32_t>(m_Sounds.size());
+    m_Sounds.push_back(std::move(pool));
+    spdlog::info("Successfully loaded sound '{}' with {} instances", name, created);
 }
 
-
-// Plays a sound effect, at a specific volume
 void Engine::PlaySoundEffect(const std::string& name, float volume)
 {
-    // Check if it exists
     auto it = m_SoundNames.find(name);
-    if (it == m_SoundNames.end()) {
-        spdlog::error("ERROR: Sound '{}' does not exist in Engine::PlaySoundEffect()", name);
-        return;
-    }
+    if (it == m_SoundNames.end()) { spdlog::error("ERROR: Sound '{}' does not exist in Engine::PlaySoundEffect()", name); return; }
 
-    uint32_t idx = it->second;
-    ma_sound* sound = nullptr;
-
-    // Get the sound using the index
-    uint32_t& soundIdx = m_CurrentInstanceIndex[idx];
-    sound = &m_Sounds[idx][soundIdx];
-
-    // Play the sound
-    ma_sound_set_volume(sound, volume / 100.0f); // Set the sound
-    ma_sound_stop(sound); // Stop the sound if playing
-    ma_sound_seek_to_pcm_frame(sound, 0); // Restart 
+    SoundPool& pool = m_Sounds[it->second];
+    ma_sound* sound = pool.instances[pool.next].get();
+    ma_sound_set_volume(sound, volume / 100.0f);
+    ma_sound_stop(sound);
+    ma_sound_seek_to_pcm_frame(sound, 0);
     ma_sound_start(sound);
-
-    // Advance the index for the next time it needs to get played
-    soundIdx = (soundIdx + 1) % m_SoundPoolSizes[idx];
+    pool.next = (pool.next + 1) % static_cast<uint32_t>(pool.instances.size()); // next play uses the next instance
 }
 
-
-// Stops all of a sound's instances
 void Engine::StopSound(const std::string& name)
 {
     auto it = m_SoundNames.find(name);
-    if (it == m_SoundNames.end())
-        return;
-
-    uint32_t idx = it->second;
-    std::vector<ma_sound>& soundInstances = m_Sounds[idx];
-
-    // Loop through every instance and stop
-    for (uint32_t i = 0, count = m_SoundPoolSizes[idx]; i < count; i++) {
-        ma_sound_stop(&soundInstances[i]);
-    }
+    if (it == m_SoundNames.end()) return;
+    for (auto& sound : m_Sounds[it->second].instances) ma_sound_stop(sound.get());
 }
 
-
-// Clears all sounds and resets everything
 void Engine::ClearSounds()
 {
-    // Loops through every instance for every sound and uninitialize
-    for (auto& soundInstances : m_Sounds) {
-        for (auto& sound : soundInstances) {
-            ma_sound_uninit(&sound);
-        }
+    for (SoundPool& pool : m_Sounds) {
+        for (auto& sound : pool.instances) ma_sound_uninit(sound.get());
+        for (auto& buffer : pool.buffers) ma_audio_buffer_uninit(buffer.get());
+        if (pool.pcm) ma_free(pool.pcm, nullptr);
     }
-
-    // Clear all arrays
     m_Sounds.clear();
-
     m_SoundNames.clear();
-    m_SoundPoolSizes.clear();
-    m_CurrentInstanceIndex.clear();
-
-    spdlog::info("Successfully cleared loaded engine animations");
+    spdlog::info("Successfully cleared loaded sounds");
 }

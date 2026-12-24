@@ -29,6 +29,8 @@ public:
     Type type() const { return m_type; }
     bool isArray() const { return m_type == Type::Array; }
     bool isObject() const { return m_type == Type::Object; }
+    bool isString() const { return m_type == Type::String; }
+    const std::string& keyAt(size_t i) const { return m_keys[i]; } // objects only
 
     bool asBool(bool d = false) const { return m_type == Type::Bool ? m_bool : d; }
     double asNumber(double d = 0.0) const { return m_type == Type::Number ? m_num : d; }

@@ -1,5 +1,5 @@
 #pragma once
-#include "Scene.hpp"
+#include "../../common/Scene.hpp"
 
 // Snapshot-based undo/redo. Edits are committed when an interaction ends (drag released, field deactivated),
 // so a whole drag is a single undo step.

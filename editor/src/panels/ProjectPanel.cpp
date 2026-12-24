@@ -5,8 +5,6 @@
 #include "../Widgets.hpp"
 
 #include <imgui_stdlib.h>
-#include <rlImGui.h>
-
 namespace {
 
 class ProjectPanel final : public Panel {
@@ -147,7 +145,7 @@ private:
         case AssetKind::Scene: UI::DrawIcon(dl, Icon::Scene, center, iconSize, Theme::U32(Theme::kText)); break;
         case AssetKind::Other: UI::DrawIcon(dl, Icon::File, center, iconSize, Theme::U32(Theme::kTextDim)); break;
         case AssetKind::Image:
-            if (const Texture2D* t = st.assets.GetTexture(item.rel)) UI::DrawTextureFit(*t, ImVec2(p.x + 4, p.y + 4), ImVec2(thumb - 8, thumb - 8));
+            if (const Texture* t = st.assets.GetTexture(item.rel)) UI::DrawTextureFit(*t, ImVec2(p.x + 4, p.y + 4), ImVec2(thumb - 8, thumb - 8));
             else UI::DrawIcon(dl, Icon::Image, center, iconSize, Theme::U32(Theme::kTextDim));
             break;
         }
@@ -180,7 +178,12 @@ private:
         fs::path p = st.assets.Root() / PathFromUtf8(rel.empty() ? m_folder : rel);
         std::error_code ec;
         if (!fs::is_directory(p, ec)) p = p.parent_path();
-        OpenURL(PathUtf8(p).c_str());
+        #if defined(_WIN32)
+        const std::string url = "file:///" + PathUtf8(p);
+#else
+        const std::string url = "file://" + PathUtf8(p);
+#endif
+        SDL_OpenURL(url.c_str());
     }
 
     std::string m_folder; // relative to the assets folder

@@ -43,9 +43,8 @@ inline Color Rl(unsigned rgb, unsigned char a = 255) {
                   static_cast<unsigned char>(rgb & 255), a };
 }
 
-// Call between rlImGuiBeginInitImGui() and rlImGuiEndInitImGui().
-void LoadFonts();
-// Call after rlImGuiEndInitImGui().
+// Call after ImGui_ImplSDL2_Init / ImGui_ImplSDLRenderer2_Init.
+void LoadFonts(SDL_Window* window);
 void ApplyStyle();
 
 } // namespace Theme

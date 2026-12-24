@@ -49,9 +49,24 @@ struct vector2 {
 	bool operator==(const vector2<T>& t) const {
 		return x == t.x && y == t.y;
 	}
+	bool operator!=(const vector2<T>& t) const {
+		return !(*this == t);
+	}
 
 	void operator+=(const vector2<T>& t) {
 		x += t.x; y += t.y;
+	}
+	void operator-=(const vector2<T>& t) {
+		x -= t.x; y -= t.y;
+	}
+	vector2<T> operator+(const vector2<T>& t) const {
+		return vector2<T>(x + t.x, y + t.y);
+	}
+	vector2<T> operator-(const vector2<T>& t) const {
+		return vector2<T>(x - t.x, y - t.y);
+	}
+	vector2<T> operator*(T s) const {
+		return vector2<T>(x * s, y * s);
 	}
 };
 
@@ -122,67 +137,44 @@ struct ObjectCreationData {
 	const ObjectType type = ObjectType::Dynamic;
 	const vec2 position = { 0, 0 };
 	const vec2 velocity = { 0, 0 };
-	const uint32_t frameNumber = 0;
+	const uint32_t frameNumber = UINT32_MAX;
 	const std::string animationName{ };
-};
-
-
-struct AnyData {
-	void* data = nullptr;
-	void (*deleter)(void*) = nullptr;
-
-	AnyData() = default;
-	AnyData(const AnyData&) = delete;
-	AnyData& operator=(const AnyData&) = delete;
-
-	AnyData(AnyData&& other) noexcept
-		: data(other.data), deleter(other.deleter) {
-		other.data = nullptr;
-		other.deleter = nullptr;
-	}
-
-	AnyData& operator=(AnyData&& other) noexcept {
-		if (this != &other) {
-			Clear();
-			data = other.data;
-			deleter = other.deleter;
-			other.data = nullptr;
-			other.deleter = nullptr;
-		}
-		return *this;
-	}
-
-	// Auto cleans up memory
-	~AnyData() {
-		Clear();
-	}
-
-	// Set the data
-	template <typename T>
-	void Set(const T& value) {
-		Clear();
-		data = new T(value);
-		deleter = [](void* ptr) {
-			delete static_cast<T*>(ptr);
-		};
-	}
-
-	// Get the data
-	template <typename T>
-	[[nodiscard]] T* Get() const {
-		return static_cast<T*>(data);
-	}
-
-	// Clear the data
-	void Clear() {
-		if (data != nullptr && deleter != nullptr)
-			deleter(data);
-		data = nullptr;
-		deleter = nullptr;
-	}
 };
 
 
 template <ObjectType Type>
 concept RegisteredObjectTypes = Type == ObjectType::Dynamic || Type == ObjectType::Static;
 
+
+
+// Per-object flags (one byte per object in the engine's arrays)
+enum ObjectFlag : uint8_t {
+	ObjVisible     = 1 << 0, // drawn
+	ObjFlipX       = 1 << 1, // sprite mirrored horizontally
+	ObjTrigger     = 1 << 2, // reports overlaps but never blocks or gets blocked
+	ObjOneWay      = 1 << 3, // static only: solid only when something lands on it from above
+	ObjHasRect     = 1 << 4, // has a collision rectangle
+	ObjPushable    = 1 << 5, // dynamic only: pushed apart from other pushable dynamic objects
+	ObjDropThrough = 1 << 6, // dynamic only: ignores one-way platforms (for dropping down through them)
+	ObjAnimDone    = 1 << 7, // a non-looping animation reached its last frame
+};
+
+// Which sides of a dynamic object touched something solid during the last update
+enum ContactSide : uint8_t {
+	ContactLeft  = 1 << 0,
+	ContactRight = 1 << 1,
+	ContactUp    = 1 << 2,
+	ContactDown  = 1 << 3,
+};
+
+constexpr uint32_t kAllLayers = 0xFFFFFFFFu;
+constexpr int kDrawLayers = 8; // draw order buckets: 0 is drawn first (back), 7 last (front)
+
+// Something touched something else during Engine::Update(). A is always dynamic.
+struct ContactEvent {
+	uint32_t idA = UINT32_MAX;          // dynamic object ID
+	ObjectType typeB = ObjectType::Static;
+	uint32_t idB = UINT32_MAX;          // ID of the other object (of type typeB)
+	bool solid = false;                 // true: A was blocked / pushed out. false: an overlap with a trigger
+	float nx = 0.0f, ny = 0.0f;         // for solid contacts: direction A was pushed (unit axis)
+};

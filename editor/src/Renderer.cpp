@@ -1,4 +1,5 @@
 #include "Renderer.hpp"
+#include "Draw.hpp"
 
 namespace Renderer {
 
@@ -10,7 +11,7 @@ V2 EffectivePosition(const EditorState& st, const Entity& e) {
 
 Rectangle EntityBounds(const EditorState& st, const Entity& e) {
     const V2 p = EffectivePosition(st, e);
-    if (const Texture2D* t = st.EntityTexture(e))
+    if (const Texture* t = st.EntityTexture(e))
         return Rectangle{ p.x, p.y, static_cast<float>(t->width), static_cast<float>(t->height) };
     if (e.hasHitbox)
         return Rectangle{ p.x + static_cast<float>(e.hitbox.x), p.y + static_cast<float>(e.hitbox.y),
@@ -18,17 +19,24 @@ Rectangle EntityBounds(const EditorState& st, const Entity& e) {
     return Rectangle{ p.x, p.y, 16.0f, 16.0f };
 }
 
-void DrawEntities(const EditorState& st, bool markers, float px) {
+void DrawEntities(const EditorState& st, bool markers, SDL_Renderer* renderer, const ToScreenFn& toScreen) {
     for (const Entity& e : st.scene.entities) {
         if (!e.active && !markers) continue;
         const V2 p = EffectivePosition(st, e);
-        if (const Texture2D* t = st.EntityTexture(e)) {
-            const Color tint = e.active ? WHITE : Color{ 255, 255, 255, 70 };
-            DrawTextureV(*t, Vector2{ p.x, p.y }, tint);
+        if (const Texture* t = st.EntityTexture(e)) {
+            const Color tint = e.active ? Color{ 255, 255, 255, 255 } : Color{ 255, 255, 255, 70 };
+            const Rectangle src{ p.x, p.y, static_cast<float>(t->width), static_cast<float>(t->height) };
+            const Rectangle dst = toScreen(src);
+            SDL_SetTextureColorMod(t->handle, tint.r, tint.g, tint.b);
+            SDL_SetTextureAlphaMod(t->handle, tint.a);
+            const SDL_FRect sdlDst{ dst.x, dst.y, dst.width, dst.height };
+            SDL_RenderCopyF(renderer, t->handle, nullptr, &sdlDst);
+            SDL_SetTextureColorMod(t->handle, 255, 255, 255);
+            SDL_SetTextureAlphaMod(t->handle, 255);
         } else if (markers) {
-            const Rectangle b = EntityBounds(st, e);
-            DrawRectangleRec(b, Color{ 255, 255, 255, static_cast<unsigned char>(e.active ? 20 : 8) });
-            DrawRectangleLinesEx(b, px, Color{ 255, 255, 255, static_cast<unsigned char>(e.active ? 90 : 40) });
+            const Rectangle b = toScreen(EntityBounds(st, e));
+            SdlDraw::FillRect(renderer, b, Color{ 255, 255, 255, static_cast<unsigned char>(e.active ? 20 : 8) });
+            SdlDraw::RectLines(renderer, b, Color{ 255, 255, 255, static_cast<unsigned char>(e.active ? 90 : 40) });
         }
     }
 }

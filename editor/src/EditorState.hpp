@@ -2,7 +2,7 @@
 #include "Assets.hpp"
 #include "History.hpp"
 #include "PlaySession.hpp"
-#include "Scene.hpp"
+#include "../../common/Scene.hpp"
 
 enum class Tool { Hand, Move, Hitbox };
 enum class PlayMode { Stopped, Playing, Paused };
@@ -26,6 +26,7 @@ public:
     History history;
     AssetRegistry assets;
     PlaySession play;
+    SDL_Renderer* renderer = nullptr; // set once by EditorApp; shared by the editor UI and Play mode
 
     // Editor state
     EntityId selected = 0;
@@ -64,8 +65,8 @@ public:
     // Animations
     AnimationAsset* FindAnimation(const std::string& name);
     const AnimationAsset* FindAnimation(const std::string& name) const;
-    const Texture2D* FrameTexture(const std::string& animation, int frame) const;
-    const Texture2D* EntityTexture(const Entity& e) const { return FrameTexture(e.animation, e.frame); }
+    const Texture* FrameTexture(const std::string& animation, int frame) const;
+    const Texture* EntityTexture(const Entity& e) const { return FrameTexture(e.animation, e.frame); }
     AnimationAsset& CreateAnimation(const std::string& baseName);
     std::string EnsureAnimationForImage(const std::string& imageRel);
     bool RenameAnimation(const std::string& from, const std::string& to);
@@ -79,7 +80,7 @@ public:
     void StepPlay();
     bool TakeRenderRequest() { const bool r = m_renderOnce; m_renderOnce = false; return r; }
 
-    void Update(float dt); // once per frame, before the UI
+    void Update(float dt, bool windowFocused); // once per frame, before the UI
 
 private:
     bool m_pending = false;

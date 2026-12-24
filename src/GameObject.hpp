@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <utility>
 #include <vector>
 #include <string>
 #include <format>
@@ -16,65 +18,35 @@ template <ObjectType Type>
 class GameObject
 {
 
-using UpdateFunctionPtr = void(*)(GameObject<Type>& self, float delta);
-using StaticCollisionFunctionPtr = void(*)(GameObject<Type>& self, GameObject<ObjectType::Static>& Object);
-using DynamicCollisionFunctionPtr = void(*)(GameObject<Type>& self, GameObject<ObjectType::Dynamic>& Object);
+// Callbacks are std::function, so a lambda capturing your own class ("this") works:
+//   SetUpdateFunction([this](float dt) { Update(dt); });
+using UpdateCallback = std::function<void(float delta)>;
+using StaticCollisionCallback = std::function<void(GameObject<ObjectType::Static>& other)>;
+using DynamicCollisionCallback = std::function<void(GameObject<ObjectType::Dynamic>& other)>;
 
 private:
 	// The engine that currently owns all the objects. Set by the engine in its constructor
-	inline static Engine* EngineInstance = nullptr; 
+	inline static Engine* EngineInstance = nullptr;
 
-	ObjectID ID = 0;
-	ObjectID GroupID = 0;
+	ObjectID ID = UINT32_MAX;  // UINT32_MAX = destroyed
+	uint64_t Generation = 0;   // which engine this object was created in
+	void* UserData = nullptr;
 
-	UpdateFunctionPtr UpdateFunction = nullptr;
-	StaticCollisionFunctionPtr StaticCollisionFunction = nullptr;
-	DynamicCollisionFunctionPtr DynamicCollisionFunction = nullptr;
+	UpdateCallback m_UpdateFunction;
+	StaticCollisionCallback m_StaticCollisionFunction;
+	DynamicCollisionCallback m_DynamicCollisionFunction;
 
-	ObjectData<Type>* Data;
+	ObjectData<Type>* Data = nullptr;
+
+	[[nodiscard]] inline bool EngineIsMine() const {
+		return EngineInstance != nullptr && EngineInstance->m_Generation == Generation && ID != UINT32_MAX;
+	}
 
 public:
 	friend class Engine;
-	AnyData CustomData = nullptr;
 
-	// Copy Constructor & Copy Assignment
-	GameObject(const GameObject<Type>& other) {
-		if (EngineInstance == nullptr) {
-			throw std::runtime_error("Blokk Error: Engine not created before copying GameObject");
-		}
-
-		// Set Data pointer first so GetPosition(), GetVelocity(), and GetFrameNumber() work
-		if constexpr (Type == ObjectType::Static) {
-			Data = &EngineInstance->m_StaticData;
-			ObjectCreationData creationData{
-				ObjectType::Static,
-				other.GetPosition(),
-				other.GetVelocity(),
-				other.GetFrameNumber(),
-				""
-			};
-			EngineInstance->AddStaticObject(creationData, this);
-			SetAnimation();
-		}
-		else if constexpr (Type == ObjectType::Dynamic) {
-			Data = &EngineInstance->m_DynamicData;
-			ObjectCreationData creationData{
-				ObjectType::Dynamic,
-				other.GetPosition(),
-				other.GetVelocity(),
-				other.GetFrameNumber(),
-				""
-			};
-			EngineInstance->AddDynamicObject(creationData, this);
-			SetAnimation(other.GetAnimationIndex()); // Set animation
-		}
-
-		// Copy group and callbacks onto the new object (*this)
-		GroupID = other.GroupID;
-		UpdateFunction = other.UpdateFunction;
-		StaticCollisionFunction = other.StaticCollisionFunction;
-		DynamicCollisionFunction = other.DynamicCollisionFunction;
-	}
+	// Delete Copy Constructor & Copy Assignment
+	GameObject(const GameObject&) = delete;
 	GameObject& operator=(const GameObject&) = delete;
 
 	// Delete Move Constructor & Move Assignment
@@ -87,6 +59,7 @@ public:
 			throw std::runtime_error("Blokk Error: Engine not created before creating GameObject");
 		}
 
+		Generation = EngineInstance->m_Generation;
 		if constexpr (Type == ObjectType::Static) {
 			EngineInstance->AddStaticObject(creationData, this);
 			Data = &EngineInstance->m_StaticData;
@@ -97,79 +70,70 @@ public:
 		}
 	}
 
+	// Destroying a GameObject removes it from the engine (if the engine still exists).
+	~GameObject() { Destroy(); }
 
-	// Custom data -----------------------------
-
-	template <typename T>
-	inline void SetCustomData(const T& _data) {
-		CustomData.Set<T>(_data);
+	// Removes this object from the world. Safe to call from update and collision functions.
+	void Destroy() {
+		if (EngineIsMine()) EngineInstance->RemoveObject(Type, ID);
+		ID = UINT32_MAX;
+		Data = nullptr;
 	}
 
-	template <typename T>
-	[[nodiscard]] inline T* GetCustomData() const {
-		return CustomData.Get<T>();
-	}
+	[[nodiscard]] bool IsAlive() const { return EngineIsMine(); }
+	[[nodiscard]] ObjectID GetID() const { return ID; }
 
-	template <typename T>
-	inline void DeleteCustomData() {
-		CustomData.Clear();
-	}
-
-	// Built-in properties --------------------------------
-
-	[[nodiscard]] inline const std::string& GetGroup() const {
-		return *EngineInstance->m_ObjectGroups.at(GroupID);
-	}
-
-	void SetGroup(const std::string& group) {
-		ObjectID groupId = 0;
-
-		// Group already exists
-		if (auto it = EngineInstance->m_GroupLookups.find(group); it != EngineInstance->m_GroupLookups.end()) {
-			groupId = it->second;
-		}
-
-		// Group needs to be created
-		else {
-			groupId = EngineInstance->m_GroupCount;
-			EngineInstance->m_ObjectGroups.emplace_back(std::make_unique<std::string>(group));
-			std::string_view stableKey{ *EngineInstance->m_ObjectGroups.back() };
-			EngineInstance->m_GroupLookups.emplace(stableKey, groupId);
-			EngineInstance->m_GroupCount++;
-		}
-
-		// Store group ID on instance
-		GroupID = groupId;
-	}
-	void SetGroup(const uint32_t groupId) {
-		// Store group ID on instance
-		GroupID = groupId;
-	}
+	// Free storage for your own use, e.g. a pointer back to your game's entity. The engine never touches it.
+	void SetUserData(void* data) { UserData = data; }
+	[[nodiscard]] void* GetUserData() const { return UserData; }
 
 
-	inline void SetVelocity(const vec2 _vel) {
+	// Velocity (dynamic objects) -----------------------------
+
+	inline void SetVelocity(const vec2 _vel) requires (Type == ObjectType::Dynamic) {
 		uint32_t idx = GetIdx();
 		Data->XVelocities[idx] = _vel.x;
 		Data->YVelocities[idx] = _vel.y;
 	}
 
-	[[nodiscard]] inline vec2 GetVelocity() const {
+	[[nodiscard]] inline vec2 GetVelocity() requires (Type == ObjectType::Dynamic) {
 		uint32_t idx = GetIdx();
 		return vec2(Data->XVelocities[idx], Data->YVelocities[idx]);
 	}
-	[[nodiscard]] inline vector2<float&> GetVelocityRef() {
+	[[nodiscard]] inline vector2<float&> GetVelocityRef() requires (Type == ObjectType::Dynamic) {
 		uint32_t idx = GetIdx();
 		return vector2<float&>(Data->XVelocities[idx], Data->YVelocities[idx]);
 	}
 
+	// 1 = normal gravity, 0 = floats, negative = falls upward
+	void SetGravityScale(float scale) requires (Type == ObjectType::Dynamic) { Data->GravityScales[GetIdx()] = scale; }
+
+	// Which sides touched something solid during the last update (ContactSide bits)
+	[[nodiscard]] uint8_t GetContacts() requires (Type == ObjectType::Dynamic) { return Data->Contacts[GetIdx()]; }
+	[[nodiscard]] bool IsOnGround() requires (Type == ObjectType::Dynamic) { return (GetContacts() & ContactDown) != 0; }
+	[[nodiscard]] bool IsOnCeiling() requires (Type == ObjectType::Dynamic) { return (GetContacts() & ContactUp) != 0; }
+	[[nodiscard]] bool IsTouchingWall() requires (Type == ObjectType::Dynamic) { return (GetContacts() & (ContactLeft | ContactRight)) != 0; }
+
+	// Collision layer mask: bit n set = collides with objects on layer n (default: all layers)
+	void SetCollisionMask(uint32_t mask) requires (Type == ObjectType::Dynamic) { Data->Masks[GetIdx()] = mask; }
+
+	// Pushable dynamic objects are pushed apart when they overlap (default: on)
+	void SetPushable(bool pushable) requires (Type == ObjectType::Dynamic) { SetFlag(ObjPushable, pushable); }
+
+	// While true this object passes through one-way platforms (so it can drop down through them)
+	void SetDropThrough(bool drop) requires (Type == ObjectType::Dynamic) { SetFlag(ObjDropThrough, drop); }
+
+
+	// Position ---------------------------------------------
 
 	void SetPosition(const vec2 _pos) {
 		uint32_t idx = GetIdx();
 		Data->XPositions[idx] = _pos.x;
 		Data->YPositions[idx] = _pos.y;
+		if constexpr (Type == ObjectType::Static) EngineInstance->m_StaticDirty = true;
 	}
 
-	[[nodiscard]] inline vec2 GetPosition() const {
+	[[nodiscard]] inline vec2 GetPosition() {
 		uint32_t idx = GetIdx();
 		return vec2(Data->XPositions[idx], Data->YPositions[idx]);
 	}
@@ -180,104 +144,109 @@ public:
 
 	// Collisions -------------------------------------
 
+	// Sets the hitbox: x, y = offset from the position, w, h = size
 	void SetCollisionRect(const Rect& rect) {
-		if constexpr (Type == ObjectType::Dynamic) {
-			EngineInstance->RegisterDynamicCollisionRect(rect, this);
-		}
-		else if constexpr (Type == ObjectType::Static) {
-			EngineInstance->RegisterStaticCollisionRect(rect, this);
-		}
+		if constexpr (Type == ObjectType::Dynamic) EngineInstance->SetDynamicRect(ID, rect);
+		else if constexpr (Type == ObjectType::Static) EngineInstance->SetStaticRect(ID, rect);
 	}
+
+	[[nodiscard]] bool HasCollisionRect() { return (Data->Flags[GetIdx()] & ObjHasRect) != 0; }
+
+	// A trigger reports overlaps (see Engine::GetContactEvents) but never blocks anything
+	void SetTrigger(bool trigger) { SetFlag(ObjTrigger, trigger); }
+
+	// Static only: solid only when something lands on it from above
+	void SetOneWay(bool oneWay) requires (Type == ObjectType::Static) { SetFlag(ObjOneWay, oneWay); }
+
+	// Collision layer (0..31). Other objects choose which layers they collide with using their mask.
+	void SetCollisionLayer(uint8_t layer) {
+		Data->Layers[GetIdx()] = layer & 31;
+		if constexpr (Type == ObjectType::Static) EngineInstance->m_StaticDirty = true;
+	}
+
+	// Drawing -----------------------------------------
+
+	void SetVisible(bool visible) { SetFlag(ObjVisible, visible); }
+	void SetFlipX(bool flip) { SetFlag(ObjFlipX, flip); }
+	// 0 is drawn first (behind), kDrawLayers-1 last (in front)
+	void SetDrawLayer(uint8_t layer) { Data->DrawLayers[GetIdx()] = layer < kDrawLayers ? layer : kDrawLayers - 1; }
 
 	// Animations -------------------------------------------------------------
 
-	// Sets the frame of the current animation. Does nothing if the frame doesn't exist in the current animation
-	// (or if the object has no animation yet)
-	inline void SetFrameNumber(uint32_t num) {
-		Data->FrameNumbers[GetIdx()] = num;
-	}
-	[[nodiscard]] inline uint32_t GetFrameNumber() const {
-		return Data->FrameNumbers[GetIdx()];
+	// Sets the frame of the current animation. Does nothing if the frame doesn't exist in it (or there is no animation)
+	void SetFrameNumber(uint32_t num) {
+		const uint32_t idx = GetIdx();
+		const uint32_t anim = Data->AnimationNumbers[idx];
+		if (anim == UINT32_MAX || num >= EngineInstance->GetAnimationFrameCount(anim)) return;
+		Data->FrameNumbers[idx] = num;
+		Data->AnimTimers[idx] = 0.0f;
 	}
 
-	// Sets the animation by the name it was given in the Engine (see Engine::CreateAnimation)
-	void SetAnimation(const std::string& name) 
+	[[nodiscard]] uint32_t GetFrameNumber() { return Data->FrameNumbers[GetIdx()]; }
+
+	// Sets the animation by the name it was given in the Engine (see Engine::CreateAnimation).
+	// Setting the animation that is already playing does nothing, unless 'restart' is true.
+	void SetAnimation(const std::string& name, bool restart = false)
 	{
-		// Look up the name in the Engine to get the animation's index
 		const uint32_t animationIndex = EngineInstance->GetAnimationIndex(name);
 		if (animationIndex == UINT32_MAX) {
 			auto err_str = std::format("Animation '{}' does not exist in GameObject::SetAnimation()", name);
 			throw std::runtime_error(err_str);
 		}
 
-		Data->AnimationNumbers[GetIdx()] = animationIndex;
-		uint32_t& frameNumber = Data->FrameNumbers[GetIdx()];
+		const uint32_t idx = GetIdx();
+		if (Data->AnimationNumbers[idx] == animationIndex && !restart) return;
 
-		// If the current frame doesn't exist in the new animation, go back to the first one
-		if (frameNumber >= EngineInstance->GetAnimationFrameCount(animationIndex))
-			frameNumber = 0;
+		Data->AnimationNumbers[idx] = animationIndex;
+		Data->FrameNumbers[idx] = 0;
+		Data->AnimTimers[idx] = 0.0f;
+		Data->Flags[idx] &= static_cast<uint8_t>(~ObjAnimDone);
 	}
-	void SetAnimation(const uint32_t idx) 
-	{
-		Data->AnimationNumbers[GetIdx()] = idx;
-		uint32_t& frameNumber = Data->FrameNumbers[GetIdx()];
 
-		// If the current frame doesn't exist in the new animation, go back to the first one
-		if (frameNumber >= EngineInstance->GetAnimationFrameCount(idx))
-			frameNumber = 0;
-	}
-	[[nodiscard]] inline uint32_t GetAnimationIndex() {
-		return Data->AnimationNumbers[GetIdx];
-	}
+	// True once a non-looping animation has reached its last frame
+	[[nodiscard]] bool IsAnimationFinished() { return (Data->Flags[GetIdx()] & ObjAnimDone) != 0; }
 
 	// Custom functions -------------------------------------------
 
-	// Sets the custom update function for this game object
-	void SetUpdateFunction(UpdateFunctionPtr func) {
-		UpdateFunction = func;
-	}
+	// Runs every frame, before physics. Pass nullptr (or nothing) to remove it.
+	void SetUpdateFunction(UpdateCallback func) { m_UpdateFunction = std::move(func); }
 
-	// Sets the custom collision callback function for this game object
-	void SetStaticCollisionFunction(StaticCollisionFunctionPtr func) {
+	// Runs when this object hits a solid or trigger static object (dynamic objects only do something useful here)
+	void SetStaticCollisionFunction(StaticCollisionCallback func) {
 		if constexpr (Type == ObjectType::Static) {
 			spdlog::error("Blokk Error: Static objects cannot have a static collision function as static objects can't collide with other static objects");
 		}
-		StaticCollisionFunction = func;
+		m_StaticCollisionFunction = std::move(func);
 	}
 
-	void SetDynamicCollisionFunction(DynamicCollisionFunctionPtr func) {
-		DynamicCollisionFunction = func;
-	}
+	// Runs when this object overlaps another dynamic object
+	void SetDynamicCollisionFunction(DynamicCollisionCallback func) { m_DynamicCollisionFunction = std::move(func); }
 
 	void RunStaticCollisionFunction(GameObject<ObjectType::Static>* obj) {
-		if (StaticCollisionFunction != nullptr) {
-			StaticCollisionFunction(*this, *obj);
-		}
+		if (m_StaticCollisionFunction && obj) m_StaticCollisionFunction(*obj);
 	}
-
+	void RunStaticCollisionFunction(GameObject<ObjectType::Static>& obj) {
+		if (m_StaticCollisionFunction) m_StaticCollisionFunction(obj);
+	}
 	void RunDynamicCollisionFunction(GameObject<ObjectType::Dynamic>* obj) {
-		if (DynamicCollisionFunction != nullptr) {
-			DynamicCollisionFunction(*this, *obj);
-		}
+		if (m_DynamicCollisionFunction && obj) m_DynamicCollisionFunction(*obj);
 	}
-
 	void RunUpdateFunction(float delta) {
-		if (UpdateFunction != nullptr) {
-			UpdateFunction(*this, delta);
-		}
+		if (m_UpdateFunction) m_UpdateFunction(delta);
 	}
 
 	// Helpers ---------------------------------------------------
 
-	[[nodiscard]] inline uint32_t GetIdx() const {
-		if constexpr (Type == ObjectType::Static)
-			return EngineInstance->m_StaticObjectLocations[ID].idx;
-		else if constexpr (Type == ObjectType::Dynamic) {
-			return EngineInstance->m_DynamicObjectLocations[ID].idx;
-		}
+	[[nodiscard]] inline uint32_t GetIdx() {
+		if constexpr (Type == ObjectType::Static) return EngineInstance->m_StaticObjectLocations[ID].idx;
+		else return EngineInstance->m_DynamicObjectLocations[ID].idx;
 	}
-	
-	[[nodiscard]] inline ObjectType GetType() const {
-		return Type;
+
+	[[nodiscard]] inline ObjectType GetType() { return Type; }
+
+private:
+	void SetFlag(ObjectFlag flag, bool on) {
+		uint8_t& f = Data->Flags[GetIdx()];
+		if (on) f |= flag; else f &= static_cast<uint8_t>(~flag);
 	}
 };

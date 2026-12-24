@@ -1,68 +1,49 @@
+// A minimal Blokk Lite program: a box that you steer with the arrow keys and jump with Space.
+// It is the same code as the "Your first program" section of GettingStarted.md.
+//
+// It needs two images (any small PNGs) and one sound in an "assets" folder next to the executable:
+//   assets/player_0.png, assets/player_1.png, assets/jump.wav
 #include <BlokkLite.hpp>
 
-// Optional: Define a custom GameObject subclass to attach update/collision logic
-class Player : public GameObject {
-public:
-    Player(ObjectCreationData& data) : GameObject(data) {
-        // Bind custom update and collision callbacks
-        SetUpdateFunction(static_cast<UpdateFunctionPtr>(&Player::Update));
-        SetCollisionFunction(static_cast<CollisionFunctionPtr>(&Player::OnCollision));
-    }
+int main()
+{
+	EngineConfig config;
+	config.title = "My Blokk Lite game";
+	config.width = 800;   // the size of the world view, in pixels. The window scales it with letterboxing.
+	config.height = 450;
 
-    void Update(float delta) {
-        vec2 vel = { 0.0f, 0.0f };
-        const float speed = 200.0f;
+	Engine engine(config);       // creates the window, renderer and audio engine
+	engine.SetGravity(1500.0f);  // pixels per second squared, pulling dynamic objects down
 
-        if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) vel.x += speed;
-        if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) vel.x -= speed;
-        if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) vel.y += speed;
-        if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) vel.y -= speed;
+	engine.CreateAnimation({ "assets/player_0.png", "assets/player_1.png" }, "Player", 6.0f); // 6 frames per second
+	engine.LoadSound("assets/jump.wav", "Jump", 4);
 
-        SetVelocity(vel);
-    }
+	// A floor: static objects never move
+	ObjectCreationData floorData{ .position = { 0, 400 } };
+	GameObject<ObjectType::Static> floor(floorData);
+	floor.SetCollisionRect(Rect{ 0, 0, 800, 50 });
 
-    void OnCollision(GameObject& other) {
-        // Handle collision response here
-    }
-};
+	// The player: dynamic objects are moved by the engine and collide with static ones
+	ObjectCreationData playerData{ .position = { 100, 100 }, .animationName = "Player" };
+	GameObject<ObjectType::Dynamic> player(playerData);
+	player.SetCollisionRect(Rect{ 0, 0, 32, 32 });
 
-int main() {
-    // 1. Initialize Window (Must happen before loading textures/sounds)
-    const int screenWidth = 800;
-    const int screenHeight = 450;
-    InitWindow(screenWidth, screenHeight, "BlokkLite - Starter Template");
-    SetTargetFPS(60);
+	// ExecuteFrame() reads input, runs the function below, updates the world and draws it.
+	// Keep going until the window is closed.
+	while (engine.ExecuteFrame(nullptr, [&](float /*dt*/) {
+		vec2 velocity = player.GetVelocity();
 
-    // 2. Initialize BlokkLite Engine
-    Engine MyEngine{};
+		velocity.x = 0.0f;
+		if (engine.IsKeyDown(SDL_SCANCODE_RIGHT)) velocity.x += 220.0f;
+		if (engine.IsKeyDown(SDL_SCANCODE_LEFT))  velocity.x -= 220.0f;
 
-    // 3. Load Assets (Animations & Sounds)
-    // MyEngine.CreateAnimation({ "assets/player_idle_0.png", "assets/player_idle_1.png" }, "Idle");
-    // MyEngine.LoadSound("assets/jump.wav", "Jump", 2);
+		if (engine.IsKeyPressed(SDL_SCANCODE_SPACE) && player.IsOnGround()) {
+			velocity.y = -550.0f;
+			engine.PlaySoundEffect("Jump");
+		}
+		player.SetVelocity(velocity);
+	})) {
+	}
 
-    // 4. Create GameObjects
-    ObjectCreationData playerData{
-        .position = { 400.0f, 225.0f },
-        .velocity = { 0.0f, 0.0f },
-        .frameNumber = 0,
-        .animationName = "" // Replace with "Idle" once animations are loaded
-    };
-
-    Player player(playerData);
-
-    Rect playerHitbox{ 0, 0, 32, 32 };
-    player.SetCollisionRect(playerHitbox);
-
-    // 5. Main Game Loop
-    while (!WindowShouldClose()) {
-        // --- UPDATE --- 
-        // Any custom logic goes here
-
-        MyEngine.ExecuteFrame(); // Run engine physics, collisions, and object updates along with rendering
-    }
-
-    // 6. Cleanup
-    CloseWindow();
-
-    return 0;
+	return 0;
 }

@@ -1,28 +1,24 @@
 #pragma once
 // Shared includes and tiny helpers used by every editor file.
 #include <imgui.h>
-#include <raylib.h>
+#include "../../src/SdlInclude.hpp"
+#include "../../src/Texture.hpp"
+
+#include "../../common/Base.hpp"
+#include "../../common/Scene.hpp"
+
+using Vector2 = V2; // raylib-style alias kept so panel math reads the same as before
 
 #include <algorithm>
-#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
-#include <filesystem>
-#include <format>
 #include <string>
 #include <vector>
 
-namespace fs = std::filesystem;
+// Plain color/rect types (ImGui and SDL don't define these as structs we can pass around freely).
+struct Color { uint8_t r = 0, g = 0, b = 0, a = 255; };
+struct Rectangle { float x = 0, y = 0, width = 0, height = 0; };
 
-inline ImVec2 ToIm(Vector2 v) { return ImVec2(v.x, v.y); }
-inline Vector2 ToRl(ImVec2 v) { return Vector2{ v.x, v.y }; }
-
-// raylib wants UTF-8 paths; std::filesystem::path::string() is not UTF-8 on Windows.
-inline std::string PathUtf8(const fs::path& p) {
-    auto u = p.u8string();
-    return std::string(u.begin(), u.end());
-}
-inline fs::path PathFromUtf8(const std::string& s) {
-    return fs::path(std::u8string(s.begin(), s.end()));
-}
+inline SDL_Color ToSdlColor(Color c) { return SDL_Color{ c.r, c.g, c.b, c.a }; }
+inline ImVec2 ToIm(ImVec2 v) { return v; }

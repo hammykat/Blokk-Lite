@@ -2,12 +2,13 @@
 #include "EditorState.hpp"
 #include "Panel.hpp"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 
 class EditorApp {
 public:
-    explicit EditorApp(const std::string& startupPath);
+    EditorApp(SDL_Window* window, SDL_Renderer* renderer, const std::string& startupPath);
     ~EditorApp();
     void Run();
 
@@ -15,6 +16,7 @@ private:
     enum class Modal { None, Unsaved, OpenScene, SaveAs, NewProject, OpenProject, Settings, About };
 
     void Frame();
+    bool PumpEvents(); // false on quit; forwards events to ImGui and collects drops
     void DrawMenuBar();
     void DrawToolbar();
     void DrawStatusBar();
@@ -41,6 +43,12 @@ private:
     void ActionNewScene();
     void OpenProjectAndRemember(const fs::path& p);
     void SavePrefs() const;
+
+    SDL_Window* m_window = nullptr;
+    SDL_Renderer* m_renderer = nullptr;
+    std::chrono::steady_clock::time_point m_lastTime{};
+    bool m_hasLastTime = false;
+    std::vector<fs::path> m_droppedFiles;
 
     EditorState m_state;
     std::vector<std::unique_ptr<Panel>> m_panels;

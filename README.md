@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="documentation/assets/favicon.png" width="120" alt="Blokk Lite logo">
+<img src="documentation/assests/favicon.svg" width="120" alt="Blokk Lite logo">
 
 # Blokk Lite
 
 **A beginner-friendly 2D game engine in C++20.**
-Small API. Data-oriented core. Built on raylib.
+Small API. Data-oriented core. Built on SDL2.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg?style=flat-square&logo=cplusplus)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/build-CMake-064F8C.svg?style=flat-square&logo=cmake)](https://cmake.org)
-[![raylib](https://img.shields.io/badge/built%20on-raylib-black.svg?style=flat-square)](https://www.raylib.com)
+[![SDL2](https://img.shields.io/badge/built%20on-SDL2-black.svg?style=flat-square)](https://www.libsdl.org)
 [![Status](https://img.shields.io/badge/status-early%20development-orange.svg?style=flat-square)](documentation/KnownIssues.md)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2.svg?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/3HRxs3PWu)
 
@@ -64,73 +64,64 @@ Blokk Lite is a 2D game engine for people who want to make games in C++ without 
 
 | | Feature | Details |
 |---|---|---|
-| ⚡ | **Data-oriented core** | Positions and velocities are stored as separate float arrays (SoA) and updated with `xsimd` batches. |
-| 🧱 | **Chunked collisions** | Axis-aligned box collisions with per-object callbacks, accelerated by a 2D chunk grid (`CoordinateTree2D`). |
-| 🎞️ | **Named animations** | Create animations from image frames and switch them by name. |
+| ⚡ | **Data-oriented core** | Positions, velocities and flags are stored as separate arrays (SoA). Physics kernels use SIMD, chosen at runtime (SSE2 to AVX-512, NEON on ARM64). |
+| 🧱 | **Spatial-grid collisions** | Axis-aligned boxes, one-way platforms, triggers, collision layers and masks, pushable bodies. Callbacks plus a `GetContactEvents()` list. |
+| 🎞️ | **Named animations** | Frames loaded with stb_image; each animation has its own frames-per-second and loop flag. |
 | 🔊 | **Pooled audio** | Sound effects with overlapping instances, powered by `miniaudio`. |
-| 🎮 | **raylib rendering** | Use raylib directly for the window, input, text and shapes. |
-| 🧩 | **Tiny API** | A handful of functions per system. |
+| 🖼️ | **Renderer built in** | Sprites, tile layers, parallax backgrounds and bitmap-font text on an SDL2 renderer. |
+| 🎮 | **Input** | Keyboard, mouse and touch (`GetTouches()`), including Android. |
+| 📱 | **Android / ARM64** | See [Android build guide](documentation/Android.md). |
+| 🧩 | **Small API** | A handful of functions per system. |
 | 📦 | **CMake library** | `add_subdirectory` and link `BlokkLite`. |
 
 ## Quick start
 
+This is `documentation/Template.cpp`, which compiles as written:
+
 ```cpp
 #include <BlokkLite.hpp>
 
-// Subclass GameObject to attach behavior
-class Player : public GameObject {
-public:
-    Player(ObjectCreationData& data) : GameObject(data) {
-        SetUpdateFunction(static_cast<UpdateFunctionPtr>(&Player::Update));
-        SetCollisionFunction(static_cast<CollisionFunctionPtr>(&Player::OnCollision));
-    }
+int main()
+{
+	EngineConfig config;
+	config.title = "My Blokk Lite game";
+	config.width = 800;   // world view size in pixels; the window scales it with letterboxing
+	config.height = 450;
 
-    void Update(float delta) {
-        vec2 vel{ 0.0f, 0.0f };
-        const float speed = 200.0f;                       // pixels per second
-        if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) vel.x += speed;
-        if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) vel.x -= speed;
-        if (IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S)) vel.y += speed;
-        if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) vel.y -= speed;
-        SetVelocity(vel);
-    }
+	Engine engine(config);       // creates the window, renderer and audio engine
+	engine.SetGravity(1500.0f);  // pixels per second squared
 
-    void OnCollision(GameObject& other) {
-        // react to a collision
-    }
-};
+	engine.CreateAnimation({ "assets/player_0.png", "assets/player_1.png" }, "Player", 6.0f);
+	engine.LoadSound("assets/jump.wav", "Jump", 4);
 
-int main() {
-    InitWindow(800, 450, "Blokk Lite");   // 1. raylib window first
-    SetTargetFPS(60);
+	// A floor: static objects never move
+	ObjectCreationData floorData{ .position = { 0, 400 } };
+	GameObject<ObjectType::Static> floor(floorData);
+	floor.SetCollisionRect(Rect{ 0, 0, 800, 50 });
 
-    Engine engine{};                       // 2. then the engine
+	// The player: dynamic objects are moved by the engine and collide with static ones
+	ObjectCreationData playerData{ .position = { 100, 100 }, .animationName = "Player" };
+	GameObject<ObjectType::Dynamic> player(playerData);
+	player.SetCollisionRect(Rect{ 0, 0, 32, 32 });
 
-    // 3. assets
-    engine.CreateAnimation({ "assets/idle_0.png", "assets/idle_1.png" }, "Idle");
-    engine.LoadSound("assets/jump.wav", "Jump", 4);
-
-    // 4. objects
-    ObjectCreationData data{
-        .position      = { 400.0f, 225.0f },
-        .frameNumber   = 0,
-        .animationName = "Idle"
-    };
-    Player player(data);
-
-    Rect hitbox{ 0, 0, 32, 32 };           // offset x, y and size w, h
-    player.SetCollisionRect(hitbox);
-
-    // 5. game loop
-    while (!WindowShouldClose()) {
-        engine.ExecuteFrame();             // update, collide, draw
-    }
-
-    CloseWindow();
+	// ExecuteFrame() reads input, runs this function, updates the world and draws it
+	while (engine.ExecuteFrame(nullptr, [&](float /*dt*/) {
+		vec2 velocity = player.GetVelocity();
+		velocity.x = 0.0f;
+		if (engine.IsKeyDown(SDL_SCANCODE_RIGHT)) velocity.x += 220.0f;
+		if (engine.IsKeyDown(SDL_SCANCODE_LEFT))  velocity.x -= 220.0f;
+		if (engine.IsKeyPressed(SDL_SCANCODE_SPACE) && player.IsOnGround()) {
+			velocity.y = -550.0f;
+			engine.PlaySoundEffect("Jump");
+		}
+		player.SetVelocity(velocity);
+	})) {
+	}
+	return 0;
 }
 ```
 
-Key rules: create the window **before** loading animations, create the `Engine` **before** any `GameObject`, and don't copy or move engine objects. See the [Guides](documentation/Guides.md) for more.
+Key rules: create the `Engine` **before** any `GameObject` or animation, keep `GameObject`s from outliving the engine, and don't copy or move them. See [Getting Started](documentation/GettingStarted.md) and [Guides](documentation/Guides.md).
 
 ## Building
 
@@ -138,59 +129,61 @@ Key rules: create the window **before** loading animations, create the `Engine` 
 
 | Requirement | Version |
 |---|---|
-| C++ compiler | C++20 with `<format>`: GCC 13+, Clang 17+, or MSVC 2019 16.10+ |
-| CMake | 3.15+ |
+| C++ compiler | C++20 with `<format>`: GCC 13+, Clang 17+, MSVC 2022 |
+| CMake | 3.21+ |
 | Git | any recent version |
-| Graphics | OpenGL-capable GPU and driver |
-
-On Linux, raylib needs its usual system packages (X11 or Wayland, OpenGL, audio). See the [raylib wiki](https://github.com/raysan5/raylib/wiki).
+| Graphics | any GPU driver supported by SDL2 (software renderer as fallback) |
 
 ### Build steps
 
 ```bash
-git clone --recurse-submodules https://github.com/hammykat/Blokk-Lite.git
+git clone --recursive https://github.com/Aosmic-S/Blokk-Lite.git
 cd Blokk-Lite
-
-cmake -S . -B build
-cmake --build build --config Release
+cmake -S . -B build -DBLOKK_BUILD_TESTS=ON -DBLOKK_BUILD_EXAMPLES=ON
+cmake --build build
+ctest --test-dir build
 ```
 
-Already cloned without submodules? Run `git submodule update --init --recursive`.
+The first configure downloads SDL2, spdlog and Dear ImGui into `vendor/` (internet needed once).
 
-> **SIMD tip:** `xsimd` only uses instruction sets enabled at compile time. Add `-mavx2` (GCC/Clang) or `/arch:AVX2` (MSVC) to use AVX2.
+### CMake options
 
-## Using Blokk Lite in your project
+| Option | Default | Effect |
+|---|---|---|
+| `BLOKK_BUILD_TESTS` | OFF | Build the test suite (`ctest`) |
+| `BLOKK_BUILD_EXAMPLES` | OFF | Build `examples/mario` |
+| `BLOKK_BUILD_EDITOR` | OFF | Build the Dear ImGui scene editor (desktop only) |
+| `BLOKK_SIMD_TARGETS` | per CPU | Instruction sets to compile the physics kernels for |
+
+### Using Blokk Lite in your own project
 
 ```cmake
-cmake_minimum_required(VERSION 3.15)
-project(MyGame)
-
+cmake_minimum_required(VERSION 3.21)
+project(MyGame LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_subdirectory(external/Blokk-Lite)
 
 add_executable(MyGame main.cpp)
-target_link_libraries(MyGame PRIVATE BlokkLite)   # also brings in raylib and xsimd
+target_link_libraries(MyGame PRIVATE BlokkLite)   # also brings in SDL2, spdlog and xsimd
 ```
-
-Then `#include <BlokkLite.hpp>`. Full details in [Getting Started](documentation/GettingStarted.md).
 
 ## How it works
 
 ```
  Your game ──► GameObject handles ──► Engine (Structure-of-Arrays)
-                                         │
-                      ExecuteFrame()     ▼
-   ┌────────────────┬─────────────────┬────────────────┬──────────────────┐
-   │ Move objects   │ Assign chunks   │ Collisions     │ Animate + draw   │
-   │ (SIMD)         │ (SIMD)          │ per chunk      │ (raylib)         │
-   └────────────────┴─────────────────┴────────────────┴──────────────────┘
+                                          │
+                       ExecuteFrame()     ▼
+   ┌────────────────┬──────────────────┬───────────────┬────────────────────┐
+   │ Game callback  │ Gravity + move   │ Collisions    │ Animate + draw     │
+   │ (your input)   │ (SIMD, 1 axis    │ (spatial grid │ (SDL2 renderer)    │
+   │                │  at a time)      │  512 px chunks)│                   │
+   └────────────────┴──────────────────┴───────────────┴────────────────────┘
 ```
 
-- Object data is stored **per field** (all X positions together, all Y positions together, and so on), which keeps memory access linear and SIMD-friendly.
-- A `GameObject` stores no data itself, only handles pointing at its slot in the engine's arrays.
-- The world is split into 512-unit chunks, and collisions are tested only between objects in the same or neighboring chunks.
+- Object data is stored **per field** (all X positions together, and so on), which is cache-friendly and SIMD-friendly.
+- A `GameObject` stores no data itself, only a handle to its slot in the engine.
+- Collisions only test objects in the same or neighbouring 512-unit chunks.
 
 Read the full write-up in [Architecture](documentation/Architecture.md).
 
@@ -198,65 +191,27 @@ Read the full write-up in [Architecture](documentation/Architecture.md).
 
 ```
 Blokk-Lite/
-├── include/BlokkLite.hpp     Public header (include this)
-├── src/                      Engine implementation
-│   ├── Engine.hpp            Engine class
-│   ├── GameObject.hpp        GameObject class
-│   ├── Types.hpp             vec2, Rect, Handle, ObjectCreationData
-│   ├── coordinate_tree.hpp   Chunk storage (CoordinateTree2D)
-│   ├── Systems.cpp           Movement, collisions, animation, rendering
-│   ├── ObjectHandling.cpp    Adding objects and hitboxes
-│   ├── Animation.cpp         Animation loading and storage
-│   ├── Sound.cpp             Audio
-│   └── MiniaudioImpl.cpp     miniaudio implementation
-├── vendor/                   raylib, xsimd, miniaudio, tsl
-├── documentation/            Guides, API reference, architecture, roadmap
-│   └── assets/favicon.svg    Logo
-├── CONTRIBUTING.md
-└── LICENSE
+├── include/BlokkLite.hpp      Public header (include this)
+├── src/                       Engine implementation
+│   ├── Engine.hpp             Engine class (frame loop, input, camera, sound, animations)
+│   ├── GameObject.hpp         GameObject<Static|Dynamic> class
+│   ├── Types.hpp              vec2, Rect, ObjectCreationData, flags, ContactEvent
+│   ├── Handling.cpp           Construction, window/renderer setup, object lifecycle
+│   ├── Systems.cpp            Physics, collisions, queries, object drawing
+│   ├── Rendering.cpp          Textures, animations, tiles, parallax, HUD text
+│   ├── Platform.cpp           Events, input state, ExecuteFrame()
+│   ├── Sound.cpp              Sound loading and playback (miniaudio)
+│   ├── SpatialGrid.hpp        Chunk grid used by collisions
+│   ├── Texture.hpp            GPU texture handle
+│   ├── Simd/                  Per-instruction-set kernels + runtime dispatch
+│   └── Math/                  Vector and matrix helpers
+├── common/                    Engine-independent scene model, JSON, serialization (used by editor and tests)
+├── editor/                    BlokkEditor: Dear ImGui scene editor (BLOKK_BUILD_EDITOR)
+├── examples/mario/            Example platformer, assets and screenshots
+├── tests/                     Engine test suite (ctest)
+├── documentation/             Getting started, guides, API, architecture, Android, roadmap
+└── vendor/                    SDL2, xsimd, spdlog, stb, miniaudio, tsl (submodules / bundled)
 ```
-
-## Documentation
-
-| Page | What's inside |
-|---|---|
-| [Getting Started](documentation/GettingStarted.md) | Requirements, building, CMake integration, first program |
-| [Guides](documentation/Guides.md) | Objects, animation, sound, collisions, callbacks, errors |
-| [API Reference](documentation/API.md) | Every public class, function and type |
-| [Architecture](documentation/Architecture.md) | Internals: data layout, SIMD, chunks, audio |
-| [Known Issues](documentation/KnownIssues.md) | Current bugs and limitations |
-| [Roadmap](documentation/Roadmap.md) | Planned versions |
-| [Editor Design](documentation/EditorDesign.md) | Plan for a visual editor |
-
-## Roadmap
-
-- [x] Struct-of-arrays object storage with SIMD movement
-- [x] Chunked collision structure
-- [x] Named animations
-- [x] Pooled sound effects
-- [ ] **v0.1.0:** stable build, working examples, tests and CI
-- [ ] **v0.2:** solid/static objects, collision layers, sprite sheets, rotation/scale/tint, camera
-- [ ] **v0.3:** multithreaded systems, benchmarks
-- [ ] **v0.4:** scene files, asset manager, tilemaps
-- [ ] **v0.5:** visual editor
-- [ ] **v1.0:** stable API and full documentation
-
-Details in the [Roadmap](documentation/Roadmap.md).
-
-## Contributing
-
-Contributions are welcome and don't have to be code: testing on other platforms, documentation, examples, bug reports and ideas all help.
-
-1. Fork the repo and create a branch (`feature/...` or `fix/...`).
-2. Make one focused change and test it.
-3. Open a pull request describing what changed, why, and how you tested it.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow, and check [Known Issues](documentation/KnownIssues.md) for places to start.
-
-## Community
-
-- 💬 **Discord:** https://discord.gg/3HRxs3PWu
-- 🐛 **Bugs and ideas:** [GitHub Issues](https://github.com/hammykat/Blokk-Lite/issues)
 
 ## License
 
@@ -266,7 +221,36 @@ Blokk Lite is released under the [MIT License](LICENSE).
 
 Blokk Lite is built on these excellent projects:
 
-- [raylib](https://github.com/raysan5/raylib): window, input and rendering
+- [SDL2](https://www.libsdl.org): window, input, audio device and 2D rendering
+- [stb_image](https://github.com/nothings/stb): image loading
 - [xsimd](https://github.com/xtensor-stack/xsimd): portable SIMD
-- [miniaudio](https://miniaud.io): audio
+- [spdlog](https://github.com/gabime/spdlog): logging
+- [miniaudio](https://miniaud.io): audio decoding and mixing
 - [robin-map](https://github.com/Tessil/robin-map): fast hash maps
+- [Dear ImGui](https://github.com/ocornut/imgui): the editor
+
+## Example game: BlokkMario
+
+A Mario-style platformer built only on the public API (`examples/mario`). Stomp the Grumps, collect coins, reach the flag.
+
+| Start | Running | Pits and platforms |
+|---|---|---|
+| ![Start](examples/mario/screenshots/01_start.png) | ![Running](examples/mario/screenshots/02_running.png) | ![Pits](examples/mario/screenshots/03_pits.png) |
+
+| Stairs to the flag | Level complete |
+|---|---|
+| ![Stairs](examples/mario/screenshots/04_stairs.png) | ![Level complete](examples/mario/screenshots/05_level_complete.png) |
+
+Build and run:
+
+```
+cmake -S . -B build -DBLOKK_BUILD_EXAMPLES=ON
+cmake --build build --target BlokkMario
+./build/examples/mario/BlokkMario
+```
+
+Autoplay bot (finishes the level):
+
+```
+./build/examples/mario/BlokkMario --autoplay --frames 9000
+```
