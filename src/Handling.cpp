@@ -249,6 +249,7 @@ void Engine::RemoveNow(ObjectID id)
 	auto& locations = LocationsOf<T>();
 	uint32_t& count = CountOf<T>();
 
+
 	if (id >= locations.size() || locations[id].idx == UINT32_MAX) return;
 
 	const uint32_t slot = locations[id].idx;

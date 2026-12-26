@@ -6,4 +6,4 @@
 #if !defined(SDL_MAIN_HANDLED) && !defined(__ANDROID__)
 #define SDL_MAIN_HANDLED
 #endif
-#include <SDL.h>
+#include <SDL3/SDL.h>

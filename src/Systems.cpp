@@ -59,7 +59,8 @@ void Engine::RebuildStaticGrid() const
 	m_StaticGrid.Clear();
 
 	const ObjectData<ObjectType::Static>& S = m_StaticData;
-	for (uint32_t i = 0; i < m_StaticObjectCount; ++i) {
+	for (uint32_t i = 0; i < m_StaticObjectCount; ++i) 
+	{
 		if (!(S.Flags[i] & ObjHasRect)) continue;
 		const float x0 = S.XPositions[i] + S.RectX[i], y0 = S.YPositions[i] + S.RectY[i];
 		const float x1 = x0 + S.RectW[i], y1 = y0 + S.RectH[i];

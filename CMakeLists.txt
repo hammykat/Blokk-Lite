@@ -46,14 +46,20 @@ set(BLOKK_SIMD_TARGETS "${BLOKK_SIMD_TARGETS_DEFAULT}" CACHE STRING "Instruction
 
 function(blokk_simd_flags out_var name)
     if (MSVC)
-        if (name STREQUAL "avx") set(flags /arch:AVX)
-        elseif (name STREQUAL "avx2") set(flags /arch:AVX2)
-        elseif (name STREQUAL "avx512f") set(flags /arch:AVX512)
-        else() set(flags "") # SSE2 is the MSVC x64 baseline; sse4_1 needs no extra flag either
+        if (name STREQUAL "avx") 
+            set(flags /arch:AVX)
+        elseif (name STREQUAL "avx2") 
+            set(flags /arch:AVX2)
+        elseif (name STREQUAL "avx512f") 
+            set(flags /arch:AVX512)
+        else() 
+            set(flags "") # SSE2 is the MSVC x64 baseline; sse4_1 needs no extra flag either
         endif()
     else()
-        if (name STREQUAL "neon64") set(flags -march=armv8-a+simd)
-        else() set(flags -m${name})
+        if (name STREQUAL "neon64") 
+            set(flags -march=armv8-a+simd)
+        else() 
+            set(flags -m${name})
         endif()
     endif()
     set(${out_var} "${flags}" PARENT_SCOPE)
@@ -91,7 +97,13 @@ endif()
 
 target_include_directories(BlokkLite PUBLIC include src vendor/miniaudio vendor/tsl)
 target_compile_definitions(BlokkLite PUBLIC IMGUI_DEFINE_MATH_OPERATORS) # harmless if the editor isn't built
-target_link_libraries(BlokkLite PUBLIC SDL2::SDL2 xsimd spdlog::spdlog stb_image blokk_simd_kernels)
+target_link_libraries(BlokkLite PUBLIC 
+    SDL3::SDL3 
+    xsimd 
+    spdlog::spdlog 
+    stb_image 
+    blokk_simd_kernels
+)
 if (ANDROID)
     target_link_libraries(BlokkLite PUBLIC SDL2::SDL2main log)
 endif()
