@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="documentation/assests/favicon.svg" width="120" alt="Blokk Lite logo">
+<img src="documentation/assets/favicon.svg" width="120" alt="Blokk Lite logo">
 
 # Blokk Lite
 
 **A beginner-friendly 2D game engine in C++20.**
-Small API. Data-oriented core. Built on SDL2.
+Small API. Data-oriented core. Built on SDL3.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg?style=flat-square&logo=cplusplus)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/build-CMake-064F8C.svg?style=flat-square&logo=cmake)](https://cmake.org)
-[![SDL2](https://img.shields.io/badge/built%20on-SDL2-black.svg?style=flat-square)](https://www.libsdl.org)
+[![SDL3](https://img.shields.io/badge/built%20on-SDL3-black.svg?style=flat-square)](https://www.libsdl.org)
 [![Status](https://img.shields.io/badge/status-early%20development-orange.svg?style=flat-square)](documentation/KnownIssues.md)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2.svg?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/3HRxs3PWu)
 
@@ -68,7 +68,7 @@ Blokk Lite is a 2D game engine for people who want to make games in C++ without 
 | 🧱 | **Spatial-grid collisions** | Axis-aligned boxes, one-way platforms, triggers, collision layers and masks, pushable bodies. Callbacks plus a `GetContactEvents()` list. |
 | 🎞️ | **Named animations** | Frames loaded with stb_image; each animation has its own frames-per-second and loop flag. |
 | 🔊 | **Pooled audio** | Sound effects with overlapping instances, powered by `miniaudio`. |
-| 🖼️ | **Renderer built in** | Sprites, tile layers, parallax backgrounds and bitmap-font text on an SDL2 renderer. |
+| 🖼️ | **Renderer built in** | Sprites, tile layers, parallax backgrounds and bitmap-font text on an SDL3 renderer. |
 | 🎮 | **Input** | Keyboard, mouse and touch (`GetTouches()`), including Android. |
 | 📱 | **Android / ARM64** | See [Android build guide](documentation/Android.md). |
 | 🧩 | **Small API** | A handful of functions per system. |
@@ -132,7 +132,7 @@ Key rules: create the `Engine` **before** any `GameObject` or animation, keep `G
 | C++ compiler | C++20 with `<format>`: GCC 13+, Clang 17+, MSVC 2022 |
 | CMake | 3.21+ |
 | Git | any recent version |
-| Graphics | any GPU driver supported by SDL2 (software renderer as fallback) |
+| Graphics | any GPU driver supported by SDL3 (software renderer as fallback) |
 
 ### Build steps
 
@@ -144,7 +144,7 @@ cmake --build build
 ctest --test-dir build
 ```
 
-The first configure downloads SDL2, spdlog and Dear ImGui into `vendor/` (internet needed once).
+The first configure downloads SDL3, spdlog and Dear ImGui into `vendor/` (internet needed once).
 
 ### CMake options
 
@@ -165,7 +165,8 @@ set(CMAKE_CXX_STANDARD 20)
 add_subdirectory(external/Blokk-Lite)
 
 add_executable(MyGame main.cpp)
-target_link_libraries(MyGame PRIVATE BlokkLite)   # also brings in SDL2, spdlog and xsimd
+target_compile_features(... PRIVATE cxx_std_20) 
+target_link_libraries(MyGame PRIVATE BlokkLite)   # also brings in SDL3, spdlog and xsimd
 ```
 
 ## How it works
@@ -176,7 +177,7 @@ target_link_libraries(MyGame PRIVATE BlokkLite)   # also brings in SDL2, spdlog 
                        ExecuteFrame()     ▼
    ┌────────────────┬──────────────────┬───────────────┬────────────────────┐
    │ Game callback  │ Gravity + move   │ Collisions    │ Animate + draw     │
-   │ (your input)   │ (SIMD, 1 axis    │ (spatial grid │ (SDL2 renderer)    │
+   │ (your input)   │ (SIMD, 1 axis    │ (spatial grid │ (SDL3 renderer)    │
    │                │  at a time)      │  512 px chunks)│                   │
    └────────────────┴──────────────────┴───────────────┴────────────────────┘
 ```
@@ -210,7 +211,7 @@ Blokk-Lite/
 ├── examples/mario/            Example platformer, assets and screenshots
 ├── tests/                     Engine test suite (ctest)
 ├── documentation/             Getting started, guides, API, architecture, Android, roadmap
-└── vendor/                    SDL2, xsimd, spdlog, stb, miniaudio, tsl (submodules / bundled)
+└── vendor/                    SDL3, xsimd, spdlog, stb, miniaudio, tsl (submodules / bundled)
 ```
 
 ## License
@@ -221,7 +222,7 @@ Blokk Lite is released under the [MIT License](LICENSE).
 
 Blokk Lite is built on these excellent projects:
 
-- [SDL2](https://www.libsdl.org): window, input, audio device and 2D rendering
+- [SDL3](https://www.libsdl.org): window, input, audio device and 2D rendering
 - [stb_image](https://github.com/nothings/stb): image loading
 - [xsimd](https://github.com/xtensor-stack/xsimd): portable SIMD
 - [spdlog](https://github.com/gabime/spdlog): logging
