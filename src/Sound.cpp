@@ -46,6 +46,7 @@ void Engine::LoadSound(const std::filesystem::path& path, const std::string& nam
     spdlog::info("Successfully loaded sound '{}' with {} instances", name, created);
 }
 
+
 void Engine::PlaySoundEffect(const std::string& name, float volume)
 {
     auto it = m_SoundNames.find(name);
@@ -60,12 +61,14 @@ void Engine::PlaySoundEffect(const std::string& name, float volume)
     pool.next = (pool.next + 1) % static_cast<uint32_t>(pool.instances.size()); // next play uses the next instance
 }
 
+
 void Engine::StopSound(const std::string& name)
 {
     auto it = m_SoundNames.find(name);
     if (it == m_SoundNames.end()) return;
     for (auto& sound : m_Sounds[it->second].instances) ma_sound_stop(sound.get());
 }
+
 
 void Engine::ClearSounds()
 {

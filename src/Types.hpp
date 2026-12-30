@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <concepts>
 #include <vector>
 
 template <typename Container>
@@ -98,29 +99,6 @@ inline ivec2::operator vec2() const {
 		static_cast<float>(y)
 	};
 }
-
-
-struct vec2Handle
-{
-	Handle<std::vector<float>> x;
-	Handle<std::vector<float>> y;
-
-	void Set(std::vector<float>& _xdata, std::vector<float>& _ydata, uint32_t _idx) {
-		x.Set(_xdata, _idx);
-		y.Set(_ydata, _idx);
-	}
-
-	[[nodiscard]] inline float& GetX() {
-		return x.get();
-	}
-	[[nodiscard]] inline float& GetY() {
-		return y.get();
-	}
-
-	[[nodiscard]] inline vec2 Get() {
-		return vec2(x.get(), y.get());
-	}
-};
 
 
 struct Rect {

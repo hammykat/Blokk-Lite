@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <thread>
+#include "SdlInclude.hpp"
 
 // Reads window and input events. Returns false once the user asked to quit.
 bool Engine::ProcessEvents()
@@ -13,54 +14,52 @@ bool Engine::ProcessEvents()
 	SDL_Event e;
 	while (SDL_PollEvent(&e)) {
 		switch (e.type) {
-		case SDL_QUIT:
+		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+		case SDL_EVENT_QUIT:
 			m_QuitRequested = true;
 			break;
-		case SDL_WINDOWEVENT:
-			if (e.window.event == SDL_WINDOWEVENT_CLOSE) m_QuitRequested = true;
+		case SDL_EVENT_KEY_DOWN:
+			if (!e.key.repeat) SetKeyState(static_cast<SDL_Scancode>(e.key.scancode), true);
 			break;
-		case SDL_KEYDOWN:
-			if (!e.key.repeat) SetKeyState(static_cast<SDL_Scancode>(e.key.keysym.scancode), true);
+		case SDL_EVENT_KEY_UP:
+			SetKeyState(static_cast<SDL_Scancode>(e.key.scancode), false);
 			break;
-		case SDL_KEYUP:
-			SetKeyState(static_cast<SDL_Scancode>(e.key.keysym.scancode), false);
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			m_MouseDown |= SDL_BUTTON_MASK(e.button.button);
+			m_MousePressed |= SDL_BUTTON_MASK(e.button.button);
 			break;
-		case SDL_MOUSEBUTTONDOWN:
-			m_MouseDown |= SDL_BUTTON(e.button.button);
-			m_MousePressed |= SDL_BUTTON(e.button.button);
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+			m_MouseDown &= ~SDL_BUTTON_MASK(e.button.button);
+			m_MouseReleased |= SDL_BUTTON_MASK(e.button.button);
 			break;
-		case SDL_MOUSEBUTTONUP:
-			m_MouseDown &= ~SDL_BUTTON(e.button.button);
-			m_MouseReleased |= SDL_BUTTON(e.button.button);
-			break;
-		case SDL_FINGERDOWN:
-		case SDL_FINGERMOTION: {
+		case SDL_EVENT_FINGER_DOWN:
+		case SDL_EVENT_FINGER_MOTION: {
 			int winW = 1, winH = 1;
 			SDL_GetWindowSize(m_Window, &winW, &winH);
 			float vx = 0, vy = 0;
-			SDL_RenderWindowToLogical(m_Renderer, static_cast<int>(e.tfinger.x * static_cast<float>(winW)), static_cast<int>(e.tfinger.y * static_cast<float>(winH)), &vx, &vy);
-			auto it = std::find_if(m_Touches.begin(), m_Touches.end(), [&](const TouchPoint& t) { return t.id == e.tfinger.fingerId; });
-			if (it == m_Touches.end()) m_Touches.push_back(TouchPoint{ e.tfinger.fingerId, vx, vy });
+			SDL_RenderCoordinatesFromWindow(m_Renderer, static_cast<int>(e.tfinger.x * static_cast<float>(winW)), static_cast<int>(e.tfinger.y * static_cast<float>(winH)), &vx, &vy);
+			auto it = std::find_if(m_Touches.begin(), m_Touches.end(), [&](const TouchPoint& t) { return t.id == e.tfinger.fingerID; });
+			if (it == m_Touches.end()) m_Touches.push_back(TouchPoint{ e.tfinger.fingerID, vx, vy });
 			else { it->x = vx; it->y = vy; }
 			break;
 		}
-		case SDL_FINGERUP:
-			std::erase_if(m_Touches, [&](const TouchPoint& t) { return t.id == e.tfinger.fingerId; });
+		case SDL_EVENT_FINGER_UP:
+			std::erase_if(m_Touches, [&](const TouchPoint& t) { return t.id == e.tfinger.fingerID; });
 			break;
 		default:
 			break;
 		}
 	}
 
-	int mx = 0, my = 0;
+	float mx = 0, my = 0;
 	SDL_GetMouseState(&mx, &my);
-	SDL_RenderWindowToLogical(m_Renderer, mx, my, &m_MouseX, &m_MouseY);
+	SDL_RenderCoordinatesFromWindow(m_Renderer, mx, my, &m_MouseX, &m_MouseY);
 	return !m_QuitRequested;
 }
 
 void Engine::SetKeyState(SDL_Scancode key, bool down)
 {
-	if (key < 0 || key >= SDL_NUM_SCANCODES) return;
+	if (key < 0 || key >= SDL_SCANCODE_COUNT) return;
 	if (down && !m_KeyDown[key]) m_KeyPressed[key] = 1;
 	if (!down && m_KeyDown[key]) m_KeyReleased[key] = 1;
 	m_KeyDown[key] = down ? 1 : 0;

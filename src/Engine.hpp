@@ -29,7 +29,7 @@ class GameObject;
 
 // A finger on a touch screen, in view pixels
 struct TouchPoint {
-	int64_t id = 0;
+	Uint64 id = 0;
 	float x = 0.0f, y = 0.0f;
 };
 
@@ -113,9 +113,9 @@ private:
 	float m_Fps = 0.0f;
 
 	// Input
-	std::array<uint8_t, SDL_NUM_SCANCODES> m_KeyDown{};
-	std::array<uint8_t, SDL_NUM_SCANCODES> m_KeyPressed{};
-	std::array<uint8_t, SDL_NUM_SCANCODES> m_KeyReleased{};
+	std::array<uint8_t, SDL_SCANCODE_COUNT> m_KeyDown{};
+	std::array<uint8_t, SDL_SCANCODE_COUNT> m_KeyPressed{};
+	std::array<uint8_t, SDL_SCANCODE_COUNT> m_KeyReleased{};
 	float m_MouseX = 0.0f, m_MouseY = 0.0f;
 	uint32_t m_MouseDown = 0, m_MousePressed = 0, m_MouseReleased = 0;
 	std::vector<TouchPoint> m_Touches;
@@ -239,6 +239,7 @@ private:
 	void AddDynamicObject(ObjectCreationData& creationData, GameObject<ObjectType::Dynamic>* object);
 	void RemoveObject(ObjectType type, ObjectID id);
 	void SetStaticRect(ObjectID id, const Rect& rect);
+	void RemoveStaticRectFromChunks(ObjectID id);
 	void SetDynamicRect(ObjectID id, const Rect& rect);
 
 	void InitPlatform();
@@ -312,9 +313,9 @@ public:
 	[[nodiscard]] bool IsKeyPressed(SDL_Scancode key) const { return m_KeyPressed[key] != 0; }
 	[[nodiscard]] bool IsKeyReleased(SDL_Scancode key) const { return m_KeyReleased[key] != 0; }
 	[[nodiscard]] vec2 GetMousePosition() const { return vec2(m_MouseX, m_MouseY); } // in view pixels
-	[[nodiscard]] bool IsMouseDown(int button) const { return (m_MouseDown & SDL_BUTTON(button)) != 0; }
-	[[nodiscard]] bool IsMousePressed(int button) const { return (m_MousePressed & SDL_BUTTON(button)) != 0; }
-	[[nodiscard]] bool IsMouseReleased(int button) const { return (m_MouseReleased & SDL_BUTTON(button)) != 0; }
+	[[nodiscard]] bool IsMouseDown(int button) const { return (m_MouseDown & SDL_BUTTON_MASK(button)) != 0; }
+	[[nodiscard]] bool IsMousePressed(int button) const { return (m_MousePressed & SDL_BUTTON_MASK(button)) != 0; }
+	[[nodiscard]] bool IsMouseReleased(int button) const { return (m_MouseReleased & SDL_BUTTON_MASK(button)) != 0; }
 	void SetKeyState(SDL_Scancode key, bool down); // for tools that own the event loop and forward input to the game
 	[[nodiscard]] const std::vector<TouchPoint>& GetTouches() const { return m_Touches; }
 

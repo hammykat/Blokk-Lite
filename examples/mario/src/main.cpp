@@ -39,9 +39,9 @@ std::filesystem::path AssetPath(const std::string& relative) {
     return relative; // inside the APK; SDL reads it for us
 #else
     static const std::filesystem::path base = [] {
-        char* p = SDL_GetBasePath();
+        const char* p = SDL_GetBasePath();
         std::filesystem::path b = p ? p : "./";
-        if (p) SDL_free(p);
+        if (p) SDL_free(const_cast<char*>(p));
         return b / "assets";
     }();
     return base / relative;
@@ -466,13 +466,10 @@ void AutoplayBot(Engine& engine, Game& game) {
 }
 
 bool SaveScreenshot(SDL_Renderer* renderer, const char* path) {
-    int w = 0, h = 0;
-    SDL_GetRendererOutputSize(renderer, &w, &h);
-    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* surface = SDL_RenderReadPixels(renderer, nullptr);
     if (!surface) return false;
-    SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, surface->pixels, surface->pitch);
-    const bool ok = SDL_SaveBMP(surface, path) == 0;
-    SDL_FreeSurface(surface);
+    const bool ok = SDL_SaveBMP(surface, path);
+    SDL_DestroySurface(surface);
     return ok;
 }
 

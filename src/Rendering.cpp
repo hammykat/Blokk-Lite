@@ -15,22 +15,23 @@ bool ReadFileBytes(const std::filesystem::path& path, std::vector<uint8_t>& out,
 {
 	const auto u8 = path.u8string();
 	const std::string utf8(u8.begin(), u8.end());
-	SDL_RWops* file = SDL_RWFromFile(utf8.c_str(), "rb");
+	SDL_IOStream* file = SDL_IOFromFile(utf8.c_str(), "rb");
 	if (file == nullptr) { if (error) *error = std::format("cannot open '{}': {}", utf8, SDL_GetError()); return false; }
 
 	out.clear();
-	const Sint64 size = SDL_RWsize(file);
+	const Sint64 size = SDL_GetIOSize(file);
 	if (size >= 0) {
-		out.resize(static_cast<size_t>(size));
-		const size_t got = size > 0 ? SDL_RWread(file, out.data(), 1, static_cast<size_t>(size)) : 0;
+		const size_t nSize = static_cast<size_t>(size);
+		out.resize(nSize);
+		const size_t got = size > 0 ? SDL_ReadIO(file, out.data(), nSize) : 0;
 		out.resize(got);
 	}
 	else {
 		uint8_t chunk[4096];
-		size_t got;
-		while ((got = SDL_RWread(file, chunk, 1, sizeof chunk)) > 0) out.insert(out.end(), chunk, chunk + got);
+		size_t got = 0;
+		while ((got = SDL_ReadIO(file, chunk, sizeof(chunk))) > 0) out.insert(out.end(), chunk, chunk + got);
 	}
-	SDL_RWclose(file);
+	SDL_CloseIO(file);
 	return true;
 }
 
@@ -38,13 +39,13 @@ Texture CreateTextureFromPixels(SDL_Renderer* renderer, const uint8_t* rgba, int
 {
 	Texture result;
 	if (renderer == nullptr || rgba == nullptr || width <= 0 || height <= 0) return result;
-	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint8_t*>(rgba), width, height, 32, width * 4, SDL_PIXELFORMAT_RGBA32);
+	SDL_Surface* surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, const_cast<uint8_t*>(rgba), width * 4);
 	if (surface == nullptr) return result;
 	SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
-	SDL_FreeSurface(surface);
+	SDL_DestroySurface(surface);
 	if (texture == nullptr) return result;
 	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-	SDL_SetTextureScaleMode(texture, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+	SDL_SetTextureScaleMode(texture, smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
 	result.handle = texture; result.width = width; result.height = height;
 	return result;
 }
@@ -74,13 +75,13 @@ void DestroyTexture(Texture& texture)
 }
 
 namespace {
-Texture LoadFrame(SDL_Renderer* renderer, const std::filesystem::path& path, bool smooth)
-{
-	std::string error;
-	Texture texture = LoadTextureFile(renderer, path, &error, smooth);
-	if (!texture.IsValid()) throw std::runtime_error(std::format("Blokk Error: Failed to load image: {}", error));
-	return texture;
-}
+	Texture LoadFrame(SDL_Renderer* renderer, const std::filesystem::path& path, bool smooth)
+	{
+		std::string error;
+		Texture texture = LoadTextureFile(renderer, path, &error, smooth);
+		if (!texture.IsValid()) throw std::runtime_error(std::format("Blokk Error: Failed to load image: {}", error));
+		return texture;
+	}
 } // namespace
 
 
@@ -102,7 +103,7 @@ void Engine::CreateAnimation(const std::vector<std::filesystem::path>& paths, co
 	}
 
 	m_AnimationNames[name] = m_AnimationCount;
-	const size_t frameCount = frames.size(); // G4/size bug: read before the vector is moved from
+	const size_t frameCount = frames.size(); // read before the vector is moved from
 	m_Animations.push_back(std::move(frames));
 	m_AnimationSizes.push_back(static_cast<uint32_t>(frameCount));
 	m_AnimationFPS.push_back(fps);
@@ -148,7 +149,7 @@ uint32_t Engine::GetAnimationFrameCount(uint32_t animationIndex) const {
 	return animationIndex >= m_AnimationCount ? 0 : m_AnimationSizes[animationIndex];
 }
 
-// Advances animation timers. Animations play at their own frames-per-second, independent of display rate (G4 fix).
+// Advances animation timers. Animations play at their own frames-per-second, independent of display rate.
 template <class D>
 void Engine::TickAnimations(D& data, uint32_t count, float dt)
 {
@@ -190,11 +191,11 @@ void Engine::UpdateAnimations(float dt)
 
 vec2 Engine::WorldToScreen(vec2 world) const {
 	return vec2((world.x - m_CameraX) * m_CameraZoom + static_cast<float>(m_ViewWidth) * 0.5f,
-	            (world.y - m_CameraY) * m_CameraZoom + static_cast<float>(m_ViewHeight) * 0.5f);
+		(world.y - m_CameraY) * m_CameraZoom + static_cast<float>(m_ViewHeight) * 0.5f);
 }
 vec2 Engine::ScreenToWorld(vec2 screen) const {
 	return vec2((screen.x - static_cast<float>(m_ViewWidth) * 0.5f) / m_CameraZoom + m_CameraX,
-	            (screen.y - static_cast<float>(m_ViewHeight) * 0.5f) / m_CameraZoom + m_CameraY);
+		(screen.y - static_cast<float>(m_ViewHeight) * 0.5f) / m_CameraZoom + m_CameraY);
 }
 
 // A world rectangle as a screen rectangle. Both edges are rounded, so tiles that touch in the world touch on
@@ -220,7 +221,7 @@ void Engine::DrawSprite(const Texture& tex, float wx, float wy, bool flipX)
 {
 	if (!tex.IsValid() || !IsOnScreen(wx, wy, static_cast<float>(tex.width), static_cast<float>(tex.height))) return;
 	const SDL_FRect dst = ToScreen(wx, wy, static_cast<float>(tex.width), static_cast<float>(tex.height));
-	SDL_RenderCopyExF(m_Renderer, tex.handle, nullptr, &dst, 0.0, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+	SDL_RenderTextureRotated(m_Renderer, tex.handle, nullptr, &dst, 0.0f, nullptr, flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void Engine::Render() { if (m_Renderer == nullptr) return; RenderParallax(); RenderFrame(); }
@@ -240,7 +241,7 @@ void Engine::RenderTo(SDL_Texture* target)
 // ==== Tile layers ===================================================================================================
 
 uint32_t Engine::AddTileLayer(const std::filesystem::path& tilesetImage, int tileW, int tileH, int cols, int rows,
-                              std::vector<int16_t> tiles, vec2 origin, uint8_t drawLayer)
+	std::vector<int16_t> tiles, vec2 origin, uint8_t drawLayer)
 {
 	if (m_Renderer == nullptr) throw std::runtime_error("Blokk Error: Engine::AddTileLayer() needs a renderer, but this Engine is headless");
 	if (tileW <= 0 || tileH <= 0 || cols <= 0 || rows <= 0) throw std::runtime_error("Blokk Error: Engine::AddTileLayer() needs positive tile and map sizes");
@@ -284,10 +285,15 @@ void Engine::RenderTileLayers(int drawLayer)
 			for (int x = x0; x <= x1; ++x) {
 				const int16_t tile = layer.tiles[static_cast<size_t>(y) * static_cast<size_t>(layer.cols) + static_cast<size_t>(x)];
 				if (tile < 0) continue;
-				const SDL_Rect src{ (tile % layer.columns) * layer.tileW, (tile / layer.columns) * layer.tileH, layer.tileW, layer.tileH };
+				const SDL_FRect src{
+					static_cast<float>((tile % layer.columns) * layer.tileW),
+					static_cast<float>((tile / layer.columns) * layer.tileH),
+					static_cast<float>(layer.tileW),
+					static_cast<float>(layer.tileH)
+				};
 				const SDL_FRect dst = ToScreen(layer.originX + static_cast<float>(x * layer.tileW), layer.originY + static_cast<float>(y * layer.tileH),
-				                               static_cast<float>(layer.tileW), static_cast<float>(layer.tileH));
-				SDL_RenderCopyF(m_Renderer, layer.tileset.handle, &src, &dst);
+					static_cast<float>(layer.tileW), static_cast<float>(layer.tileH));
+				SDL_RenderTexture(m_Renderer, layer.tileset.handle, &src, &dst);
 			}
 		}
 	}
@@ -325,12 +331,12 @@ void Engine::RenderParallax()
 			if (start > 0.0f) start -= w;
 			for (float px = std::round(start); px < static_cast<float>(m_ViewWidth); px += w) {
 				const SDL_FRect dst{ px, y, w, h };
-				SDL_RenderCopyF(m_Renderer, layer.texture.handle, nullptr, &dst);
+				SDL_RenderTexture(m_Renderer, layer.texture.handle, nullptr, &dst);
 			}
 		}
 		else {
 			const SDL_FRect dst{ std::round(x), y, w, h };
-			SDL_RenderCopyF(m_Renderer, layer.texture.handle, nullptr, &dst);
+			SDL_RenderTexture(m_Renderer, layer.texture.handle, nullptr, &dst);
 		}
 	}
 }
@@ -343,14 +349,14 @@ void Engine::DrawRect(float x, float y, float w, float h, SDL_Color color, bool 
 	if (m_Renderer == nullptr) return;
 	SDL_SetRenderDrawColor(m_Renderer, color.r, color.g, color.b, color.a);
 	const SDL_FRect rect{ x, y, w, h };
-	if (filled) SDL_RenderFillRectF(m_Renderer, &rect); else SDL_RenderDrawRectF(m_Renderer, &rect);
+	if (filled) SDL_RenderFillRect(m_Renderer, &rect); else SDL_RenderRect(m_Renderer, &rect);
 }
 
 void Engine::DrawTextureScreen(const Texture& texture, float x, float y, float scale)
 {
 	if (m_Renderer == nullptr || !texture.IsValid()) return;
 	const SDL_FRect dst{ x, y, static_cast<float>(texture.width) * scale, static_cast<float>(texture.height) * scale };
-	SDL_RenderCopyF(m_Renderer, texture.handle, nullptr, &dst);
+	SDL_RenderTexture(m_Renderer, texture.handle, nullptr, &dst);
 }
 
 uint32_t Engine::LoadBitmapFont(const std::filesystem::path& image, int glyphW, int glyphH, int firstChar)
@@ -380,10 +386,15 @@ void Engine::DrawText(uint32_t fontIndex, const std::string& text, float x, floa
 	for (const char ch : text) {
 		const int index = static_cast<unsigned char>(ch) - font.firstChar;
 		if (index >= 0 && ch != ' ') {
-			const SDL_Rect src{ (index % font.columns) * font.glyphW, (index / font.columns) * font.glyphH, font.glyphW, font.glyphH };
-			if (src.y + src.h <= font.texture.height) {
+			const SDL_FRect src{
+				static_cast<float>((index % font.columns) * font.glyphW),
+				static_cast<float>((index / font.columns) * font.glyphH),
+				static_cast<float>(font.glyphW),
+				static_cast<float>(font.glyphH)
+			};
+			if (src.y + src.h <= static_cast<float>(font.texture.height)) {
 				const SDL_FRect dst{ std::round(cursor), std::round(y), gw, gh };
-				SDL_RenderCopyF(m_Renderer, font.texture.handle, &src, &dst);
+				SDL_RenderTexture(m_Renderer, font.texture.handle, &src, &dst);
 			}
 		}
 		cursor += gw;

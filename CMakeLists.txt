@@ -69,7 +69,13 @@ add_library(blokk_simd_kernels OBJECT src/Simd/SimdDispatch.cpp)
 foreach (simd_target ${BLOKK_SIMD_TARGETS})
     string(TOUPPER "${simd_target}" simd_upper)
     set(simd_src "${CMAKE_CURRENT_BINARY_DIR}/simd/SimdKernels_${simd_target}.cpp")
-    file(WRITE "${simd_src}" "#define BLOKK_SIMD_NS ${simd_target}\n#define BLOKK_SIMD_ARCH ${simd_target}\n#include \"${CMAKE_CURRENT_SOURCE_DIR}/src/Simd/SimdKernelsImpl.cpp\"\n")
+
+    set(extra_defines "")
+    if (MSVC AND simd_target STREQUAL "sse4_1")
+        set(extra_defines "#define XSIMD_WITH_SSE4_1 1\n")
+    endif()
+
+    file(WRITE "${simd_src}" "${extra_defines}#define BLOKK_SIMD_NS ${simd_target}\n#define BLOKK_SIMD_ARCH ${simd_target}\n#include \"${CMAKE_CURRENT_SOURCE_DIR}/src/Simd/SimdKernelsImpl.cpp\"\n")
     target_sources(blokk_simd_kernels PRIVATE "${simd_src}")
     target_compile_definitions(blokk_simd_kernels PRIVATE BLOKK_HAS_SIMD_${simd_upper})
     blokk_simd_flags(simd_flags "${simd_target}")
@@ -77,6 +83,7 @@ foreach (simd_target ${BLOKK_SIMD_TARGETS})
         set_source_files_properties("${simd_src}" PROPERTIES COMPILE_OPTIONS "${simd_flags}")
     endif()
 endforeach()
+
 target_link_libraries(blokk_simd_kernels PRIVATE xsimd)
 target_include_directories(blokk_simd_kernels PRIVATE vendor/tsl)
 
@@ -95,7 +102,13 @@ else()
     add_library(BlokkLite STATIC ${BLOKK_SOURCES})
 endif()
 
-target_include_directories(BlokkLite PUBLIC include src vendor/miniaudio vendor/tsl)
+target_include_directories(BlokkLite PUBLIC 
+    include 
+    src 
+    vendor/miniaudio 
+    vendor/tsl
+    vendor/stb
+)
 target_compile_definitions(BlokkLite PUBLIC IMGUI_DEFINE_MATH_OPERATORS) # harmless if the editor isn't built
 target_link_libraries(BlokkLite PUBLIC 
     SDL3::SDL3 
@@ -105,7 +118,7 @@ target_link_libraries(BlokkLite PUBLIC
     blokk_simd_kernels
 )
 if (ANDROID)
-    target_link_libraries(BlokkLite PUBLIC SDL2::SDL2main log)
+    target_link_libraries(BlokkLite PUBLIC SDL3::SDL3main log)
 endif()
 if (UNIX AND NOT APPLE AND NOT ANDROID)
     target_link_libraries(BlokkLite PUBLIC pthread dl m)

@@ -42,8 +42,10 @@ void ChunkCoordsScalar(const float* v, int32_t* out, uint32_t n) { for (uint32_t
 
 const KernelTable kScalarTable{ "scalar", 1, &ApplyGravityScalar, &MoveAxisScalar, &AddScalar, &ChunkCoordsScalar };
 
-struct Cpu { bool sse2 = false, sse4_1 = false, avx = false, avx2 = false, avx512f = false, neon64 = false; };
+struct Cpu { bool sse2{}, sse4_1{}, avx{}, avx2{}, avx512f{}, neon64{}; };
 
+
+// Finds supported SIMD architectures
 Cpu DetectCpu() {
     Cpu c;
 #if defined(__aarch64__) || defined(_M_ARM64)
@@ -61,16 +63,20 @@ Cpu DetectCpu() {
     const int maxId = r[0];
     if (maxId >= 1) {
         __cpuid(r, 1);
+
         c.sse2 = (r[3] & (1 << 26)) != 0;
         c.sse4_1 = (r[2] & (1 << 19)) != 0;
+
         const bool osxsave = (r[2] & (1 << 27)) != 0;
         const bool hasAvx = (r[2] & (1 << 28)) != 0;
-        bool avxOs = false, avx512Os = false;
+        bool avxOs{}, avx512Os{};
+
         if (osxsave && hasAvx) {
             const unsigned long long xcr0 = _xgetbv(0);
             avxOs = (xcr0 & 0x6) == 0x6;
             avx512Os = (xcr0 & 0xE6) == 0xE6;
         }
+
         c.avx = hasAvx && avxOs;
         if (maxId >= 7) {
             __cpuidex(r, 7, 0);
@@ -121,7 +127,12 @@ const KernelTable& Active() {
 
 bool Select(const char* name) {
     if (!name) { g_forced = nullptr; return true; }
-    for (const KernelTable* t : Available()) if (std::strcmp(t->name, name) == 0) { g_forced = t; return true; }
+
+    for (const KernelTable* t : Available()) {
+        if (std::strcmp(t->name, name) == 0) {
+            g_forced = t; return true;
+        }
+    }
     return false;
 }
 

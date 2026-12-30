@@ -1,0 +1,15 @@
+[2026-12-30 11:11:40.508] [BlokkLogger] [info] Logging initialized
+[2026-12-30 11:11:40.510] [BlokkLogger] [info] Initializing Blokk Engine...
+[2026-12-30 11:11:40.510] [BlokkLogger] [info] SIMD kernels in use: avx2 (8 floats per vector)
+[2026-12-30 11:11:40.600] [BlokkLogger] [info] Successfully initialized audio engine
+[2026-12-30 11:11:40.752] [BlokkLogger] [info] Created 1200x675 window (400x225 view)
+[2026-12-30 11:11:40.753] [BlokkLogger] [info] Successfully initialized Blokk Engine
+[2026-12-30 11:11:40.759] [BlokkLogger] [info] Successfully loaded sound 'jump' with 3 instances
+[2026-12-30 11:11:40.760] [BlokkLogger] [info] Successfully loaded sound 'coin' with 3 instances
+[2026-12-30 11:11:40.761] [BlokkLogger] [info] Successfully loaded sound 'stomp' with 3 instances
+[2026-12-30 11:11:40.764] [BlokkLogger] [info] Successfully loaded sound 'die' with 3 instances
+[2026-12-30 11:11:40.767] [BlokkLogger] [info] Successfully loaded sound 'win' with 3 instances
+[2026-12-30 11:11:53.401] [BlokkLogger] [info] Successfully cleared loaded sounds
+[2026-12-30 11:11:53.402] [BlokkLogger] [info] Successfully cleared Blokk Engine sound assets
+[2026-12-30 11:11:53.440] [BlokkLogger] [info] Successfully uninitialized audio engine
+[2026-12-30 11:11:53.538] [BlokkLogger] [info] Successfully uninitialized engine

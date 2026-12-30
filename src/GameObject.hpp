@@ -169,7 +169,9 @@ public:
 	void SetVisible(bool visible) { SetFlag(ObjVisible, visible); }
 	void SetFlipX(bool flip) { SetFlag(ObjFlipX, flip); }
 	// 0 is drawn first (behind), kDrawLayers-1 last (in front)
-	void SetDrawLayer(uint8_t layer) { Data->DrawLayers[GetIdx()] = layer < kDrawLayers ? layer : kDrawLayers - 1; }
+	void SetDrawLayer(uint8_t layer) { 
+		Data->DrawLayers[GetIdx()] = layer < kDrawLayers ? layer : kDrawLayers - 1; 
+	}
 
 	// Animations -------------------------------------------------------------
 
@@ -182,7 +184,9 @@ public:
 		Data->AnimTimers[idx] = 0.0f;
 	}
 
-	[[nodiscard]] uint32_t GetFrameNumber() { return Data->FrameNumbers[GetIdx()]; }
+	[[nodiscard]] uint32_t GetFrameNumber() { 
+		return Data->FrameNumbers[GetIdx()]; 
+	}
 
 	// Sets the animation by the name it was given in the Engine (see Engine::CreateAnimation).
 	// Setting the animation that is already playing does nothing, unless 'restart' is true.
@@ -190,8 +194,7 @@ public:
 	{
 		const uint32_t animationIndex = EngineInstance->GetAnimationIndex(name);
 		if (animationIndex == UINT32_MAX) {
-			auto err_str = std::format("Animation '{}' does not exist in GameObject::SetAnimation()", name);
-			throw std::runtime_error(err_str);
+			spdlog::error("Animation '{}' does not exist in GameObject::SetAnimation()", name);
 		}
 
 		const uint32_t idx = GetIdx();
@@ -204,12 +207,16 @@ public:
 	}
 
 	// True once a non-looping animation has reached its last frame
-	[[nodiscard]] bool IsAnimationFinished() { return (Data->Flags[GetIdx()] & ObjAnimDone) != 0; }
+	[[nodiscard]] bool IsAnimationFinished() { 
+		return (Data->Flags[GetIdx()] & ObjAnimDone) != 0; 
+	}
 
 	// Custom functions -------------------------------------------
 
 	// Runs every frame, before physics. Pass nullptr (or nothing) to remove it.
-	void SetUpdateFunction(UpdateCallback func) { m_UpdateFunction = std::move(func); }
+	void SetUpdateFunction(UpdateCallback func) { 
+		m_UpdateFunction = std::move(func); 
+	}
 
 	// Runs when this object hits a solid or trigger static object (dynamic objects only do something useful here)
 	void SetStaticCollisionFunction(StaticCollisionCallback func) {

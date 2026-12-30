@@ -79,8 +79,7 @@ void Engine::InitCommon()
 // Creates the SDL window and renderer
 void Engine::InitPlatform()
 {
-	SDL_SetMainReady();
-	if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
+	if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
 		throw std::runtime_error(std::format("Blokk Error: SDL could not start: {}", SDL_GetError()));
 	}
 	m_VideoInitialized = true;
@@ -93,11 +92,11 @@ void Engine::InitPlatform()
 	const int winW = m_Config.windowWidth > 0 ? m_Config.windowWidth : m_Config.width;
 	const int winH = m_Config.windowHeight > 0 ? m_Config.windowHeight : m_Config.height;
 
-	Uint32 windowFlags = SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI;
+	Uint32 windowFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
 	if (m_Config.resizable) windowFlags |= SDL_WINDOW_RESIZABLE;
-	if (m_Config.fullscreen) windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+	if (m_Config.fullscreen) windowFlags |= SDL_WINDOW_FULLSCREEN;
 
-	m_Window = SDL_CreateWindow(m_Config.title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, winW, winH, windowFlags);
+	m_Window = SDL_CreateWindow(m_Config.title.c_str(), winW, winH, windowFlags);
 	if (m_Window == nullptr) {
 		const std::string err = std::format("Blokk Error: could not create the window: {}", SDL_GetError());
 		SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS);
@@ -105,12 +104,10 @@ void Engine::InitPlatform()
 		throw std::runtime_error(err);
 	}
 
-	Uint32 rendererFlags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE;
-	if (m_Config.vsync) rendererFlags |= SDL_RENDERER_PRESENTVSYNC;
-	m_Renderer = SDL_CreateRenderer(m_Window, -1, rendererFlags);
+	m_Renderer = SDL_CreateRenderer(m_Window, nullptr);
 	if (m_Renderer == nullptr) {
 		spdlog::warn("No hardware renderer available ({}), using the software renderer", SDL_GetError());
-		m_Renderer = SDL_CreateRenderer(m_Window, -1, SDL_RENDERER_SOFTWARE);
+		m_Renderer = SDL_CreateRenderer(m_Window, "software");
 	}
 	if (m_Renderer == nullptr) {
 		const std::string err = std::format("Blokk Error: could not create the renderer: {}", SDL_GetError());
@@ -122,7 +119,8 @@ void Engine::InitPlatform()
 	}
 
 	m_OwnsRenderer = true;
-	SDL_RenderSetLogicalSize(m_Renderer, m_ViewWidth, m_ViewHeight);
+	SDL_SetRenderVSync(m_Renderer, m_Config.vsync ? 1 : 0);
+	SDL_SetRenderLogicalPresentation(m_Renderer, m_ViewWidth, m_ViewHeight, SDL_LOGICAL_PRESENTATION_LETTERBOX);
 	SDL_SetRenderDrawBlendMode(m_Renderer, SDL_BLENDMODE_BLEND);
 	spdlog::info("Created {}x{} window ({}x{} view)", winW, winH, m_ViewWidth, m_ViewHeight);
 }
@@ -199,7 +197,10 @@ ObjectID Engine::AddObjectImpl(ObjectCreationData& cd, GameObject<T>* object)
 	uint32_t& count = CountOf<T>();
 
 	ObjectID id;
-	if (!freeIds.empty()) { id = freeIds.back(); freeIds.pop_back(); }
+	if (!freeIds.empty()) { 
+		id = freeIds.back(); 
+		freeIds.pop_back(); 
+	}
 	else {
 		id = static_cast<ObjectID>(locations.size());
 		locations.emplace_back();
@@ -217,6 +218,7 @@ ObjectID Engine::AddObjectImpl(ObjectCreationData& cd, GameObject<T>* object)
 	data.Flags[slot] = ObjVisible;
 	data.DrawLayers[slot] = 3;
 	data.SlotToID[slot] = id;
+
 	if constexpr (T == ObjectType::Dynamic) {
 		data.XVelocities[slot] = cd.velocity.x;
 		data.YVelocities[slot] = cd.velocity.y;
@@ -232,6 +234,7 @@ ObjectID Engine::AddObjectImpl(ObjectCreationData& cd, GameObject<T>* object)
 	instances[id] = object;
 	return id;
 }
+
 
 void Engine::AddStaticObject(ObjectCreationData& creationData, GameObject<ObjectType::Static>* object) {
 	object->ID = AddObjectImpl<ObjectType::Static>(creationData, object);
@@ -249,10 +252,21 @@ void Engine::RemoveNow(ObjectID id)
 	auto& locations = LocationsOf<T>();
 	uint32_t& count = CountOf<T>();
 
-
 	if (id >= locations.size() || locations[id].idx == UINT32_MAX) return;
 
 	const uint32_t slot = locations[id].idx;
+
+	// Object has collision rect
+	if ((DataOf<T>().Flags[slot] & ObjHasRect) != 0) {
+		if constexpr (T == ObjectType::Static) 
+		{
+			// Static objects need to get removed from chunks on deletion because static chunks aren't 
+			// reconstructed every frame like dynamic chunk data
+			RemoveStaticRectFromChunks(id);
+		}
+	}
+
+	// Remove field from each array (swap & pop)
 	const uint32_t last = count - 1;
 	if (slot != last) {
 		data.ForEach([&](auto& v) { std::swap(v[slot], v[last]); });
@@ -264,18 +278,26 @@ void Engine::RemoveNow(ObjectID id)
 	locations[id].idx = UINT32_MAX;
 	InstancesOf<T>()[id] = nullptr;
 	FreeIDsOf<T>().push_back(id);
-	if constexpr (T == ObjectType::Static) m_StaticDirty = true;
 }
+
 
 void Engine::RemoveObject(ObjectType type, ObjectID id)
 {
-	if (type == ObjectType::Static) { if (id < m_StaticObjectInstances.size()) m_StaticObjectInstances[id] = nullptr; }
-	else { if (id < m_DynamicObjectInstances.size()) m_DynamicObjectInstances[id] = nullptr; }
+	if (type == ObjectType::Static) { 
+		if (id < m_StaticObjectInstances.size()) 
+			m_StaticObjectInstances[id] = nullptr; 
+	}
+
+	else { // Dynamic
+		if (id < m_DynamicObjectInstances.size()) 
+			m_DynamicObjectInstances[id] = nullptr; 
+	}
 
 	if (m_InUpdate) { m_PendingRemovals.emplace_back(type, id); return; }
 	if (type == ObjectType::Static) RemoveNow<ObjectType::Static>(id);
 	else RemoveNow<ObjectType::Dynamic>(id);
 }
+
 
 void Engine::FlushRemovals()
 {
@@ -287,14 +309,81 @@ void Engine::FlushRemovals()
 	}
 }
 
+
+// If the rect is being set for the first time, the object will be added to static chunk data.
+// This helps with performance because since static chunk data doesn't change every frame and only changes when
+// an object's rect is added/removed.
+// If the rect is being set, the object will be removed from it's current chunk and it's chunks will be
+// re-calculated.
 void Engine::SetStaticRect(ObjectID id, const Rect& rect)
 {
+	// Rect can't exist properly
+	if (!(rect.w > 0 && rect.h > 0)) return;
+	if (id >= m_StaticObjectLocations.size()) return;
+
 	const uint32_t i = m_StaticObjectLocations[id].idx;
+	if (i >= m_StaticObjectCount) return;
+
+	// If the object's collision rect is being set for the first time
+	bool HadRect = (m_StaticData.Flags[i] & ObjHasRect) != 0;
+
+	// If the rect is being set (not first time)
+	if (HadRect) 
+	{
+		// If it's the same rect, don't do anything
+		if (rect.w == m_StaticData.RectW[i] &&
+			rect.h == m_StaticData.RectH[i] &&
+			rect.x == m_StaticData.RectX[i] &&
+			rect.y == m_StaticData.RectY[i]) return;
+
+		// Else remove it's collision rects from the chunks it's currently in 
+		// so they can be recalculated
+		RemoveStaticRectFromChunks(id);
+	}
+
+	// Set data in arrays
 	m_StaticData.RectX[i] = rect.x; m_StaticData.RectY[i] = rect.y;
 	m_StaticData.RectW[i] = rect.w; m_StaticData.RectH[i] = rect.h;
-	if (rect.w > 0 && rect.h > 0) m_StaticData.Flags[i] |= ObjHasRect;
-	else m_StaticData.Flags[i] &= static_cast<uint8_t>(~ObjHasRect);
-	m_StaticDirty = true;
+
+	if (!HadRect) {
+		// Set the object's flag
+		m_StaticData.Flags[i] |= ObjHasRect;
+	}
+
+	// Get data
+	const float x0 = m_StaticData.XPositions[i] + m_StaticData.RectX[i];
+	const float y0 = m_StaticData.YPositions[i] + m_StaticData.RectY[i];
+	const float ox = x0 + m_StaticData.RectW[i];
+	const float oy = y0 + m_StaticData.RectH[i];
+
+	// Add object to every chunk it's collision rectangle collides with
+	const int32_t cx0 = Chunk::Of(x0), cx1 = Chunk::Of(ox); // Top-Left corner's chunk
+	const int32_t cy0 = Chunk::Of(y0), cy1 = Chunk::Of(oy); // Bottom-Right corner's chunk
+	for (int32_t cy = cy0; cy <= cy1; ++cy) {
+		for (int32_t cx = cx0; cx <= cx1; ++cx) {
+			m_StaticGrid.Insert(cx, cy, id);
+		}
+	}
+}
+
+// Removes a static object's collision rectangle from a chunk
+void Engine::RemoveStaticRectFromChunks(ObjectID id) {
+	const uint32_t idx = LocationsOf<ObjectType::Static>()[id].idx;
+	if (idx >= m_StaticObjectCount) return;
+
+	const float x0 = m_StaticData.XPositions[idx] + m_StaticData.RectX[idx];
+	const float y0 = m_StaticData.YPositions[idx] + m_StaticData.RectY[idx];
+	const float ox = x0 + m_StaticData.RectW[idx];
+	const float oy = y0 + m_StaticData.RectH[idx];
+
+	// Remove object from every chunk it's collision rectangle used to collide with
+	const int32_t cx0 = Chunk::Of(x0), cx1 = Chunk::Of(ox); // Top-Left corner's chunk
+	const int32_t cy0 = Chunk::Of(y0), cy1 = Chunk::Of(oy); // Bottom-Right corner's chunk
+	for (int32_t cy = cy0; cy <= cy1; ++cy) {
+		for (int32_t cx = cx0; cx <= cx1; ++cx) {
+			m_StaticGrid.Remove(cx, cy, id);
+		}
+	}
 }
 
 void Engine::SetDynamicRect(ObjectID id, const Rect& rect)
@@ -306,12 +395,14 @@ void Engine::SetDynamicRect(ObjectID id, const Rect& rect)
 	else m_DynamicData.Flags[i] &= static_cast<uint8_t>(~ObjHasRect);
 }
 
+
 GameObject<ObjectType::Dynamic>* Engine::GetDynamicObject(ObjectID id) const {
 	return id < m_DynamicObjectInstances.size() ? m_DynamicObjectInstances[id] : nullptr;
 }
 GameObject<ObjectType::Static>* Engine::GetStaticObject(ObjectID id) const {
 	return id < m_StaticObjectInstances.size() ? m_StaticObjectInstances[id] : nullptr;
 }
+
 
 void Engine::RunObjectUpdateFunctions()
 {

@@ -6,14 +6,14 @@
 #include <cmath>
 
 namespace {
-constexpr float kEps = 0.01f;
-constexpr float kMaxStep = 8.0f;
-constexpr int kMaxSubsteps = 8;
-constexpr int kMaxCellsPerAxis = 64;
+	constexpr float kEps = 0.01f;
+	constexpr float kMaxStep = 8.0f;
+	constexpr int kMaxSubsteps = 8;
+	constexpr int kMaxCellsPerAxis = 64;
 
-inline bool LayerAllowed(uint32_t mask, uint8_t layer) { return ((mask >> (layer & 31u)) & 1u) != 0; }
-struct Box { float x0, y0, x1, y1; };
-inline bool Overlaps(const Box& a, const Box& b) { return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0; }
+	inline bool LayerAllowed(uint32_t mask, uint8_t layer) { return ((mask >> (layer & 31u)) & 1u) != 0; }
+	struct Box { float x0, y0, x1, y1; };
+	inline bool Overlaps(const Box& a, const Box& b) { return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0; }
 } // namespace
 
 
@@ -51,23 +51,26 @@ void Engine::Update(float dt)
 
 // ---- Static collision grid ----------------------------------------------------------------------------------------
 
-// Static objects rarely change, so their chunk grid is built once and only rebuilt when one is added, removed or moved.
+// Static objects rarely change, and since objects already update the chunk grid on change,
+// it doesn't really have too big of a purpose other than to garuntee and clean rebuild
 void Engine::RebuildStaticGrid() const
 {
 	if (!m_StaticDirty || m_InPhysics) return;
 	m_StaticDirty = false;
 	m_StaticGrid.Clear();
 
-	const ObjectData<ObjectType::Static>& S = m_StaticData;
+	const ObjectData<ObjectType::Static>& Data = m_StaticData;
 	for (uint32_t i = 0; i < m_StaticObjectCount; ++i) 
 	{
-		if (!(S.Flags[i] & ObjHasRect)) continue;
-		const float x0 = S.XPositions[i] + S.RectX[i], y0 = S.YPositions[i] + S.RectY[i];
-		const float x1 = x0 + S.RectW[i], y1 = y0 + S.RectH[i];
-		const int32_t cx0 = Chunk::Of(x0), cx1 = Chunk::Of(x1), cy0 = Chunk::Of(y0), cy1 = Chunk::Of(y1);
-		const ObjectID id = S.SlotToID[i];
+		if (!(Data.Flags[i] & ObjHasRect)) continue;
+		const float x0 = Data.XPositions[i] + Data.RectX[i], y0 = Data.YPositions[i] + Data.RectY[i];
+		const float ox = x0 + Data.RectW[i], oy = y0 + Data.RectH[i]; // Offsetted position
+		const int32_t cx0 = Chunk::Of(x0), cx1 = Chunk::Of(ox), cy0 = Chunk::Of(y0), cy1 = Chunk::Of(oy);
+		const ObjectID id = Data.SlotToID[i];
+
 		for (int32_t cy = cy0; cy <= cy1; ++cy)
-			for (int32_t cx = cx0; cx <= cx1; ++cx) m_StaticGrid.Insert(cx, cy, id);
+			for (int32_t cx = cx0; cx <= cx1; ++cx) 
+				m_StaticGrid.Insert(cx, cy, id);
 	}
 }
 
@@ -82,8 +85,6 @@ void Engine::RunPhysics(float dt)
 	std::fill(D.Contacts.begin(), D.Contacts.end(), static_cast<uint8_t>(0));
 	if (n == 0 || dt <= 0.0f) return;
 
-	m_InPhysics = false;
-	RebuildStaticGrid();
 	m_InPhysics = true;
 
 	float maxSpeed = 0.0f;
@@ -128,10 +129,11 @@ void Engine::ResolveDynamicVsStatic(bool xAxis, float stepDt)
 		const int32_t cy0 = Chunk::Of(py - kEps), cy1 = Chunk::Of(py + h + kEps);
 		if (cx1 - cx0 > kMaxCellsPerAxis || cy1 - cy0 > kMaxCellsPerAxis) continue;
 
-		const uint32_t stamp = NextStamp(); // G1 fix: each static object is tested at most once per axis, not once per neighbor
+		const uint32_t stamp = NextStamp(); // Each static object is tested at most once per axis, not once per neighbor
 		for (int32_t cy = cy0; cy <= cy1; ++cy) {
-			for (int32_t cx = cx0; cx <= cx1; ++cx) {
-				const std::vector<uint32_t>* cell = m_StaticGrid.Find(cx, cy);
+			for (int32_t cx = cx0; cx <= cx1; ++cx) 
+			{
+				const std::vector<ObjectID>* cell = m_StaticGrid.Find(cx, cy);
 				if (!cell) continue;
 				for (const ObjectID sid : *cell) {
 					if (m_StaticStamp[sid] == stamp) continue;
@@ -300,7 +302,6 @@ void Engine::CollectOverlaps()
 
 bool Engine::OverlapsSolid(const Rect& r, uint32_t layerMask) const
 {
-	RebuildStaticGrid();
 	const ObjectData<ObjectType::Static>& S = m_StaticData;
 	const Box a{ r.x, r.y, r.x + r.w, r.y + r.h };
 	const uint32_t stamp = NextStamp();
@@ -326,7 +327,6 @@ bool Engine::OverlapsSolid(const Rect& r, uint32_t layerMask) const
 
 void Engine::QueryStatic(const Rect& r, uint32_t layerMask, std::vector<GameObject<ObjectType::Static>*>& out) const
 {
-	RebuildStaticGrid();
 	const ObjectData<ObjectType::Static>& S = m_StaticData;
 	const Box a{ r.x, r.y, r.x + r.w, r.y + r.h };
 	const uint32_t stamp = NextStamp();
