@@ -71,11 +71,10 @@ struct ObjectIndexesData {
 ```
 1. m_DeltaTime = GetFrameTime()
 2. UpdatePositions      position += velocity * delta          (SIMD)
-3. BuildStaticGrid      rebuilt only when a static object changes
-4. Gravity, moveAxis    SIMD, one axis at a time, sub-stepped for fast objects
-5. ResolveVsStatic      per axis, each static object tested once (G1 fix)
-6. CollectOverlaps      triggers, dynamic-vs-dynamic pushes, ContactEvents
-7. Animate + draw       per draw layer: tiles, then sprites (SDL_RenderCopyEx)
+3. Gravity, moveAxis    SIMD, one axis at a time, sub-stepped for fast objects
+4. ResolveVsStatic      per axis, each static object tested once (G1 fix)
+5. CollectOverlaps      triggers, dynamic-vs-dynamic pushes, ContactEvents
+6. Animate + draw       per draw layer: tiles, then sprites (SDL_RenderCopyEx)
 ```
 
 Systems run in a fixed order because later systems depend on earlier results (collisions need the new positions).
@@ -102,6 +101,8 @@ The world is divided into square chunks of **512 units** (`position >> 9`). Each
 
 - a vector of groups (one vector of items per chunk),
 - a hash map from chunk coordinates to group index (`tsl::robin_map`).
+
+Static chunk data is never fully recomputed every frame; instead, static objects that have their collision rectangles added/removed will mutate the existing static chunk data instead of rewriting it. Dynamic chunk data is recomputed every frame as dynamic object chunks can change.
 
 Only objects in the same or adjacent chunks are tested against each other, which turns an O(n²) problem into roughly O(n × objects-per-neighborhood).
 
