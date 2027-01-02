@@ -199,6 +199,14 @@ public:
 };
 ```
 
+### Diagnostics
+
+| Member | Description
+|---|---|
+| `void RecordDiagnostics(uint32_t numOfFrames = 1)` | Records the diagnostics for the desired number of frames; then averages it when printing
+| `void PrintDiagnostics()` | Prints the recorded diagnostics (Run `RecordDiagnostics()` first to not get only 0s)
+| `void RecordAndPrintDiagnostics(uint32_t numOfFrames = 1)` | Records the diagnostics like `RecordDiagnostics()` does, then prints it once it's done
+
 ## Conventions
 
 | Topic | Convention |
