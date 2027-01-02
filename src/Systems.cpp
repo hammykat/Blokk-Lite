@@ -37,21 +37,21 @@ void Engine::Update(float dt)
 	m_InUpdate = true;
 
 #ifdef BLOKK_DIAGNOSTICS
-		m_FrameDiagnostics.DeltaTime = dt;
+		m_FrameDiagnostics.DeltaTime += dt;
 #endif
 
 	TimeFunction_RecCond(RunObjectUpdateFunctions(), 
-		m_FrameDiagnostics.ObjectUpdateFunctionTime, =
+		m_FrameDiagnostics.ObjectUpdateFunctionTime, +=
 	);
 	TimeFunction_RecCond(UpdateAnimations(dt), 
-		m_FrameDiagnostics.AnimationUpdateTime, =
+		m_FrameDiagnostics.AnimationUpdateTime, +=
 	);
 	RunPhysics(dt);
 
 	m_InUpdate = false;
 	TimeFunction_RecCond(
 		FlushRemovals(),
-		m_FrameDiagnostics.RemovalTime, =
+		m_FrameDiagnostics.RemovalTime, +=
 	);
 
 	m_KeyPressed.fill(0);
@@ -91,12 +91,6 @@ void Engine::RebuildStaticGrid() const
 
 void Engine::RunPhysics(float dt)
 {
-	IfDiagnostics( // Reset timing vars
-		m_FrameDiagnostics.DynamicVsStatic = 0;
-		m_FrameDiagnostics.MoveAxisTime = 0;
-		m_FrameDiagnostics.DeltaTime = dt;
-	);
-
 	m_Contacts.clear();
 	ObjectData<ObjectType::Dynamic>& D = m_DynamicData;
 	const uint32_t n = m_DynamicObjectCount;
@@ -115,7 +109,7 @@ void Engine::RunPhysics(float dt)
 		if (m_Gravity != 0.0f) {
 			TimeFunction_RecCond(
 				k.applyGravity(D.YVelocities.data(), D.GravityScales.data(), m_Gravity, stepDt, m_TerminalVelocity, n),
-				m_FrameDiagnostics.GravityTime, =
+				m_FrameDiagnostics.GravityTime, +=
 			);
 		}
 
@@ -142,7 +136,7 @@ void Engine::RunPhysics(float dt)
 
 	TimeFunction_RecCond(
 		CollectOverlaps(),
-		m_FrameDiagnostics.OverlapAndDynamic, =
+		m_FrameDiagnostics.OverlapAndDynamic, +=
 	);
 
 	m_InPhysics = false;
@@ -436,10 +430,15 @@ void Engine::RenderFrame()
 
 #ifdef BLOKK_DIAGNOSTICS
 void Engine::PrintDiagnostics() {
+	if (m_FramesToRecordDiagnostics > 1) {
+		CalculateDiagnosticsAverage();
+	}
 	const Diagnostics& d = m_FrameDiagnostics;
 	
 	spdlog::info(
 		"\n\nDIAGNOSTICS ============================\n"
+		"Diagnostics average over {} frames\n\n"
+
 		"Object counts\n"
 		"    Total: {}\n"
 		"    Static: {}\n"
@@ -463,17 +462,53 @@ void Engine::PrintDiagnostics() {
 		"Total Time for all processes: {:.4f}\n"
 		"Total Time for all processes excluding render present: {:.4f}\n",
 
+		m_FramesToRecordDiagnostics,
+
 		m_DynamicObjectCount + m_StaticObjectCount,
 		m_StaticObjectCount, m_DynamicObjectCount,
 
 		d.RenderTime, d.RenderPresent, d.HUDDrawTime, d.AnimationUpdateTime,
-		d.ObjectUpdateFunctionTime, d.RemovalTime, m_DeltaTime,
+		d.ObjectUpdateFunctionTime, d.RemovalTime, d.DeltaTime,
 		d.GravityTime, d.MoveAxisTime, d.OverlapAndDynamic, d.DynamicVsStatic,
 		d.Total, d.Total - d.RenderPresent
 	);
+}
+
+void Engine::RecordAndPrintDiagnostics(uint32_t numOfFrames) {
+	if (numOfFrames == 0) return;
+	RecordDiagnostics(numOfFrames);
+	m_PrintDiagnostics = true;
+}
+void Engine::RecordDiagnostics(uint32_t numOfFrames) {
+	if (numOfFrames == 0) return;
+	m_RecordDiagnostics = true;
+
+	// Reset all fields
+	m_FrameDiagnostics = Diagnostics{};
+
+	// Set tracking vars
+	m_FramesLeftToRecordDiagnostics = numOfFrames;
+	m_FramesToRecordDiagnostics = numOfFrames;
+}
+void Engine::CalculateDiagnosticsAverage() {
+	Diagnostics& d = m_FrameDiagnostics;
+	uint32_t f = m_FramesToRecordDiagnostics;
+	d.AnimationUpdateTime /= f; d.MoveAxisTime /= f;
+	d.DeltaTime /= f; d.ObjectUpdateFunctionTime /= f;
+	d.DynamicVsStatic /= f; d.OverlapAndDynamic /= f;
+	d.GravityTime /= f; d.RemovalTime /= f;
+	d.HUDDrawTime /= f; d.RenderPresent /= f;
+	d.RenderTime /= f; d.Total /= f;
 }
 #else 
 void Engine::PrintDiagnostics() {
 	spdlog::error("Diagnostics attempted to be printed but diagnostics isn't enabled!");
 }
+void Engine::RecordAndPrintDiagnostics(uint32_t) {
+	spdlog::error("Diagnostics attempted to be recorded and printed but diagnostics isn't enabled!");
+}
+void Engine::RecordDiagnostics(uint32_t) {
+	spdlog::error("Diagnostics attempted to be recorded but diagnostics isn't enabled!");
+}
+void Engine::CalculateDiagnosticsAverage() {}
 #endif // BLOKK_DIAGNOSTICS

@@ -116,6 +116,7 @@ private:
 	bool m_PrintDiagnostics = false;
 	uint32_t m_FramesToRecordDiagnostics = 0;
 	uint32_t m_FramesLeftToRecordDiagnostics = 0;
+	void CalculateDiagnosticsAverage();
 
 	// Platform -----------------------------------------------
 	SDL_Window* m_Window = nullptr;
@@ -301,15 +302,13 @@ public:
 	// Draws the whole world into 'target' (an SDL texture made with SDL_TEXTUREACCESS_TARGET), clearing it first.
 	void RenderTo(SDL_Texture* target);
 
-	// Diagnostics. Records the diagnostics for this frame, then prints at the end.
+	// Diagnostics --------------------------------------------------------
+	// Defined in 'Systems.cpp'
+
+	// Records the diagnostics for this frame, then prints at the end.
 	void PrintDiagnostics(); // Prints the recorded diagnostics
-	void RecordAndPrintDiagnostics() {
-		m_RecordDiagnostics = true;
-		m_PrintDiagnostics = true;
-	}
-	void RecordDiagnostics() {
-		m_RecordDiagnostics = true;
-	}
+	void RecordAndPrintDiagnostics(uint32_t numOfFrames = 1);
+	void RecordDiagnostics(uint32_t numOfFrames = 1);
 	
 
 	[[nodiscard]] float GetDeltaTime() const { return static_cast<float>(m_DeltaTime); }

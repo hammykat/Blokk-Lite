@@ -507,7 +507,7 @@ int main(int argc, char** argv) {
                     if (autoplay) AutoplayBot(engine, game);
 
                     if (engine.IsKeyDown(SDL_SCANCODE_Q))
-                        engine.RecordAndPrintDiagnostics();
+                        engine.RecordAndPrintDiagnostics(60);
 
                     // Keyboard and touch both feed the same Input
                     Input in;

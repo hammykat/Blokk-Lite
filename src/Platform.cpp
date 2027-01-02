@@ -92,31 +92,39 @@ bool Engine::ExecuteFrame(const std::function<void()>& drawHud, const std::funct
 
 		TimeFunction_RecCond(
 			Render(),
-			m_FrameDiagnostics.RenderTime, =
+			m_FrameDiagnostics.RenderTime, +=
 		);
 
 		if (drawHud) {
 			TimeFunction_RecCond(
 				drawHud(),
-				m_FrameDiagnostics.HUDDrawTime, =
-			)
+				m_FrameDiagnostics.HUDDrawTime, +=
+			);
 		}
 
 		TimeFunction_RecCond(
 			SDL_RenderPresent(m_Renderer),
-			m_FrameDiagnostics.RenderPresent, =
+			m_FrameDiagnostics.RenderPresent, +=
 		);
 
 		if (m_RecordDiagnostics) {
-			TotalTime(total_start, m_FrameDiagnostics.Total);
+			double tt{};
+			TotalTime(total_start, tt);
+			m_FrameDiagnostics.Total += tt;
 		}
 
-		if (m_PrintDiagnostics) {
-			PrintDiagnostics();
-			m_PrintDiagnostics = false;
+		if (m_RecordDiagnostics) {
+			if (m_FramesLeftToRecordDiagnostics > 0)
+				m_FramesLeftToRecordDiagnostics--;
+
+			if (m_FramesLeftToRecordDiagnostics == 0) {
+				m_RecordDiagnostics = false;
+				if (m_PrintDiagnostics) {
+					PrintDiagnostics();
+					m_PrintDiagnostics = false;
+				}
+			}
 		}
-		if (m_RecordDiagnostics)
-			m_RecordDiagnostics = false;
 
 		if (!m_Config.vsync && m_Config.targetFps > 0) {
 			const auto frameEnd = m_LastTime + std::chrono::duration<double>(1.0 / static_cast<double>(m_Config.targetFps));
