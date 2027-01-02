@@ -1,15 +1,561 @@
-[2026-12-30 11:11:40.508] [BlokkLogger] [info] Logging initialized
-[2026-12-30 11:11:40.510] [BlokkLogger] [info] Initializing Blokk Engine...
-[2026-12-30 11:11:40.510] [BlokkLogger] [info] SIMD kernels in use: avx2 (8 floats per vector)
-[2026-12-30 11:11:40.600] [BlokkLogger] [info] Successfully initialized audio engine
-[2026-12-30 11:11:40.752] [BlokkLogger] [info] Created 1200x675 window (400x225 view)
-[2026-12-30 11:11:40.753] [BlokkLogger] [info] Successfully initialized Blokk Engine
-[2026-12-30 11:11:40.759] [BlokkLogger] [info] Successfully loaded sound 'jump' with 3 instances
-[2026-12-30 11:11:40.760] [BlokkLogger] [info] Successfully loaded sound 'coin' with 3 instances
-[2026-12-30 11:11:40.761] [BlokkLogger] [info] Successfully loaded sound 'stomp' with 3 instances
-[2026-12-30 11:11:40.764] [BlokkLogger] [info] Successfully loaded sound 'die' with 3 instances
-[2026-12-30 11:11:40.767] [BlokkLogger] [info] Successfully loaded sound 'win' with 3 instances
-[2026-12-30 11:11:53.401] [BlokkLogger] [info] Successfully cleared loaded sounds
-[2026-12-30 11:11:53.402] [BlokkLogger] [info] Successfully cleared Blokk Engine sound assets
-[2026-12-30 11:11:53.440] [BlokkLogger] [info] Successfully uninitialized audio engine
-[2026-12-30 11:11:53.538] [BlokkLogger] [info] Successfully uninitialized engine
+[2027-01-01 20:24:36.541] [BlokkLogger] [info] Logging initialized
+[2027-01-01 20:24:36.543] [BlokkLogger] [info] Initializing Blokk Engine...
+[2027-01-01 20:24:36.544] [BlokkLogger] [info] SIMD kernels in use: avx2 (8 floats per vector)
+[2027-01-01 20:24:36.963] [BlokkLogger] [info] Successfully initialized audio engine
+[2027-01-01 20:24:37.176] [BlokkLogger] [info] Created 1200x675 window (400x225 view)
+[2027-01-01 20:24:37.176] [BlokkLogger] [info] Successfully initialized Blokk Engine
+[2027-01-01 20:24:37.206] [BlokkLogger] [info] Successfully loaded sound 'jump' with 3 instances
+[2027-01-01 20:24:37.214] [BlokkLogger] [info] Successfully loaded sound 'coin' with 3 instances
+[2027-01-01 20:24:37.216] [BlokkLogger] [info] Successfully loaded sound 'stomp' with 3 instances
+[2027-01-01 20:24:37.227] [BlokkLogger] [info] Successfully loaded sound 'die' with 3 instances
+[2027-01-01 20:24:37.236] [BlokkLogger] [info] Successfully loaded sound 'win' with 3 instances
+[2027-01-01 20:24:39.269] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.194 ms
+    Render present: 15.820 ms
+    HUD Drawing: 0.053 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.034 ms
+    Object Removal Time: 0.007 ms
+
+    Delta: 0.0169 secs
+    Gravity: 0.003 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.053 ms
+    Dynamic v. Static collisions: 0.110 ms
+
+Total Time for all processes: 16.6628
+Total Time for all processes excluding render present: 0.8423
+
+[2027-01-01 20:24:39.286] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.236 ms
+    Render present: 14.559 ms
+    HUD Drawing: 0.261 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.034 ms
+    Object Removal Time: 0.014 ms
+
+    Delta: 0.0176 secs
+    Gravity: 0.003 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.054 ms
+    Dynamic v. Static collisions: 0.158 ms
+
+Total Time for all processes: 15.4851
+Total Time for all processes excluding render present: 0.9260
+
+[2027-01-01 20:24:39.303] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.266 ms
+    Render present: 15.068 ms
+    HUD Drawing: 0.064 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.034 ms
+    Object Removal Time: 0.008 ms
+
+    Delta: 0.0164 secs
+    Gravity: 0.003 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.087 ms
+    Dynamic v. Static collisions: 0.111 ms
+
+Total Time for all processes: 15.8080
+Total Time for all processes excluding render present: 0.7398
+
+[2027-01-01 20:24:39.319] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.189 ms
+    Render present: 14.908 ms
+    HUD Drawing: 0.046 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.034 ms
+    Object Removal Time: 0.008 ms
+
+    Delta: 0.0168 secs
+    Gravity: 0.003 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.054 ms
+    Dynamic v. Static collisions: 0.112 ms
+
+Total Time for all processes: 15.5386
+Total Time for all processes excluding render present: 0.6303
+
+[2027-01-01 20:24:39.336] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.215 ms
+    Render present: 15.117 ms
+    HUD Drawing: 0.047 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.024 ms
+    Object Removal Time: 0.006 ms
+
+    Delta: 0.0164 secs
+    Gravity: 0.002 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.049 ms
+    Dynamic v. Static collisions: 0.108 ms
+
+Total Time for all processes: 15.7006
+Total Time for all processes excluding render present: 0.5836
+
+[2027-01-01 20:24:39.353] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.200 ms
+    Render present: 15.395 ms
+    HUD Drawing: 0.048 ms
+    Animation Updating: 0.013 ms
+
+    Object update functions: 0.023 ms
+    Object Removal Time: 0.011 ms
+
+    Delta: 0.0164 secs
+    Gravity: 0.002 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.074 ms
+    Dynamic v. Static collisions: 0.101 ms
+
+Total Time for all processes: 15.9883
+Total Time for all processes excluding render present: 0.5930
+
+[2027-01-01 20:24:42.452] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.223 ms
+    Render present: 15.400 ms
+    HUD Drawing: 0.054 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.032 ms
+    Object Removal Time: 0.007 ms
+
+    Delta: 0.0166 secs
+    Gravity: 0.003 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.051 ms
+    Dynamic v. Static collisions: 0.109 ms
+
+Total Time for all processes: 16.2713
+Total Time for all processes excluding render present: 0.8717
+
+[2027-01-01 20:24:42.468] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.185 ms
+    Render present: 14.826 ms
+    HUD Drawing: 0.049 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.032 ms
+    Object Removal Time: 0.012 ms
+
+    Delta: 0.0171 secs
+    Gravity: 0.003 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.049 ms
+    Dynamic v. Static collisions: 0.159 ms
+
+Total Time for all processes: 15.5027
+Total Time for all processes excluding render present: 0.6765
+
+[2027-01-01 20:24:42.485] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.208 ms
+    Render present: 15.514 ms
+    HUD Drawing: 0.045 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.027 ms
+    Object Removal Time: 0.005 ms
+
+    Delta: 0.0161 secs
+    Gravity: 0.002 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.047 ms
+    Dynamic v. Static collisions: 0.107 ms
+
+Total Time for all processes: 16.0907
+Total Time for all processes excluding render present: 0.5772
+
+[2027-01-01 20:24:42.502] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.185 ms
+    Render present: 15.236 ms
+    HUD Drawing: 0.042 ms
+    Animation Updating: 0.013 ms
+
+    Object update functions: 0.020 ms
+    Object Removal Time: 0.004 ms
+
+    Delta: 0.0169 secs
+    Gravity: 0.002 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.042 ms
+    Dynamic v. Static collisions: 0.094 ms
+
+Total Time for all processes: 15.7364
+Total Time for all processes excluding render present: 0.5007
+
+[2027-01-01 20:24:42.518] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.207 ms
+    Render present: 14.658 ms
+    HUD Drawing: 0.046 ms
+    Animation Updating: 0.013 ms
+
+    Object update functions: 0.019 ms
+    Object Removal Time: 0.005 ms
+
+    Delta: 0.0171 secs
+    Gravity: 0.002 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.045 ms
+    Dynamic v. Static collisions: 0.100 ms
+
+Total Time for all processes: 15.1961
+Total Time for all processes excluding render present: 0.5383
+
+[2027-01-01 20:24:42.535] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.099 ms
+    Render present: 12.821 ms
+    HUD Drawing: 0.026 ms
+    Animation Updating: 0.008 ms
+
+    Object update functions: 0.016 ms
+    Object Removal Time: 0.003 ms
+
+    Delta: 0.0187 secs
+    Gravity: 0.001 ms
+    Move axis: 0.001 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.027 ms
+    Dynamic v. Static collisions: 0.055 ms
+
+Total Time for all processes: 13.1301
+Total Time for all processes excluding render present: 0.3087
+
+[2027-01-01 20:24:44.968] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.183 ms
+    Render present: 14.545 ms
+    HUD Drawing: 0.053 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.024 ms
+    Object Removal Time: 0.017 ms
+
+    Delta: 0.0181 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.049 ms
+    Dynamic v. Static collisions: 0.228 ms
+
+Total Time for all processes: 15.8868
+Total Time for all processes excluding render present: 1.3417
+
+[2027-01-01 20:24:44.985] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.184 ms
+    Render present: 11.794 ms
+    HUD Drawing: 0.051 ms
+    Animation Updating: 0.015 ms
+
+    Object update functions: 0.024 ms
+    Object Removal Time: 0.010 ms
+
+    Delta: 0.0195 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.049 ms
+    Dynamic v. Static collisions: 0.225 ms
+
+Total Time for all processes: 12.4304
+Total Time for all processes excluding render present: 0.6368
+
+[2027-01-01 20:24:45.001] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.225 ms
+    Render present: 15.226 ms
+    HUD Drawing: 0.070 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.035 ms
+    Object Removal Time: 0.011 ms
+
+    Delta: 0.0132 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.054 ms
+    Dynamic v. Static collisions: 0.230 ms
+
+Total Time for all processes: 15.9712
+Total Time for all processes excluding render present: 0.7449
+
+[2027-01-01 20:24:45.018] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.193 ms
+    Render present: 14.872 ms
+    HUD Drawing: 0.057 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.035 ms
+    Object Removal Time: 0.010 ms
+
+    Delta: 0.0169 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.054 ms
+    Dynamic v. Static collisions: 0.235 ms
+
+Total Time for all processes: 15.5729
+Total Time for all processes excluding render present: 0.7012
+
+[2027-01-01 20:24:45.035] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.196 ms
+    Render present: 15.175 ms
+    HUD Drawing: 0.059 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.036 ms
+    Object Removal Time: 0.011 ms
+
+    Delta: 0.0164 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.054 ms
+    Dynamic v. Static collisions: 0.228 ms
+
+Total Time for all processes: 15.8914
+Total Time for all processes excluding render present: 0.7159
+
+[2027-01-01 20:24:45.051] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.192 ms
+    Render present: 15.028 ms
+    HUD Drawing: 0.049 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.036 ms
+    Object Removal Time: 0.010 ms
+
+    Delta: 0.0168 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.056 ms
+    Dynamic v. Static collisions: 0.244 ms
+
+Total Time for all processes: 15.7399
+Total Time for all processes excluding render present: 0.7117
+
+[2027-01-01 20:24:45.068] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.195 ms
+    Render present: 14.566 ms
+    HUD Drawing: 0.065 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.036 ms
+    Object Removal Time: 0.013 ms
+
+    Delta: 0.0169 secs
+    Gravity: 0.000 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.054 ms
+    Dynamic v. Static collisions: 0.235 ms
+
+Total Time for all processes: 15.2827
+Total Time for all processes excluding render present: 0.7168
+
+[2027-01-01 20:24:45.085] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.195 ms
+    Render present: 15.449 ms
+    HUD Drawing: 0.059 ms
+    Animation Updating: 0.016 ms
+
+    Object update functions: 0.039 ms
+    Object Removal Time: 0.012 ms
+
+    Delta: 0.0161 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.056 ms
+    Dynamic v. Static collisions: 0.241 ms
+
+Total Time for all processes: 16.1725
+Total Time for all processes excluding render present: 0.7236
+
+[2027-01-01 20:24:45.101] [BlokkLogger] [info] 
+
+DIAGNOSTICS ============================
+Object counts
+    Total: 344
+    Static: 337
+    Dynamic: 7
+
+Timings
+    Rendering: 0.196 ms
+    Render present: 14.947 ms
+    HUD Drawing: 0.047 ms
+    Animation Updating: 0.017 ms
+
+    Object update functions: 0.036 ms
+    Object Removal Time: 0.012 ms
+
+    Delta: 0.0170 secs
+    Gravity: 0.001 ms
+    Move axis: 0.002 ms
+    Overlaps and Dynamic v. Dynamic collisions: 0.055 ms
+    Dynamic v. Static collisions: 0.237 ms
+
+Total Time for all processes: 15.6523
+Total Time for all processes excluding render present: 0.7049
+
+[2027-01-01 20:25:41.376] [BlokkLogger] [info] Successfully cleared loaded sounds
+[2027-01-01 20:25:41.376] [BlokkLogger] [info] Successfully cleared Blokk Engine sound assets
+[2027-01-01 20:25:41.456] [BlokkLogger] [info] Successfully uninitialized audio engine
+[2027-01-01 20:25:41.522] [BlokkLogger] [info] Successfully uninitialized engine

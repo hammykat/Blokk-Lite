@@ -11,7 +11,7 @@ endif()
 # Dependencies
 # ---------------------------------------------------------------------------------------------------------------
 
-# SDL2: window, input, audio device and 2D rendering. SDL_SHARED/STATIC let you pick how it's linked; static
+# SDL3: window, input, audio device and 2D rendering. SDL_SHARED/STATIC let you pick how it's linked; static
 # is usually simplest for a game you ship, and is required on Android (SDL's Java side loads one .so).
 set(SDL_SHARED ${ANDROID} CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -143,4 +143,10 @@ endif()
 option(BLOKK_BUILD_EDITOR "Build BlokkEditor, the visual scene editor" OFF)
 if (BLOKK_BUILD_EDITOR AND NOT ANDROID)
     add_subdirectory(editor)
+endif()
+
+option(BLOKK_ENABLE_DIAGNOSTICS "Blokk's performance diagnostics at runtime (timing, statistics, FetchContent)" OFF)
+if(BLOKK_ENABLE_DIAGNOSTICS)
+    # Code checks if defined, not it's value
+    target_compile_definitions(BlokkLite PUBLIC BLOKK_DIAGNOSTICS)
 endif()

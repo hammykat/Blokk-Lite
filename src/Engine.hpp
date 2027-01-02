@@ -17,6 +17,7 @@
 #include "SpatialGrid.hpp"
 #include "Texture.hpp"
 #include "Types.hpp"
+#include "Diagnostics.hpp"
 
 using ObjectID = uint32_t;
 
@@ -97,6 +98,24 @@ class Engine
 private:
 	friend class GameObject<ObjectType::Static>;
 	friend class GameObject<ObjectType::Dynamic>;
+
+	// Diagnostics --------------------------------------------
+
+#ifdef BLOKK_DIAGNOSTICS
+	struct Diagnostics {
+		double RenderTime{}, HUDDrawTime{},
+			GravityTime{}, AnimationUpdateTime{}, ObjectUpdateFunctionTime{},
+			DynamicVsStatic{}, DeltaTime{}, OverlapAndDynamic{},
+			MoveAxisTime{}, RemovalTime{}, Total{}, RenderPresent{};
+	};
+
+	Diagnostics m_FrameDiagnostics;
+#endif
+
+	bool m_RecordDiagnostics = false;
+	bool m_PrintDiagnostics = false;
+	uint32_t m_FramesToRecordDiagnostics = 0;
+	uint32_t m_FramesLeftToRecordDiagnostics = 0;
 
 	// Platform -----------------------------------------------
 	SDL_Window* m_Window = nullptr;
@@ -281,6 +300,17 @@ public:
 
 	// Draws the whole world into 'target' (an SDL texture made with SDL_TEXTUREACCESS_TARGET), clearing it first.
 	void RenderTo(SDL_Texture* target);
+
+	// Diagnostics. Records the diagnostics for this frame, then prints at the end.
+	void PrintDiagnostics(); // Prints the recorded diagnostics
+	void RecordAndPrintDiagnostics() {
+		m_RecordDiagnostics = true;
+		m_PrintDiagnostics = true;
+	}
+	void RecordDiagnostics() {
+		m_RecordDiagnostics = true;
+	}
+	
 
 	[[nodiscard]] float GetDeltaTime() const { return static_cast<float>(m_DeltaTime); }
 	[[nodiscard]] float GetFPS() const { return m_Fps; }

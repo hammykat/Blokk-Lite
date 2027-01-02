@@ -14,16 +14,16 @@ inline void Scale(vec2& _vec, float _sf) {
 	_vec.x *= _sf; _vec.y *= _sf;
 }
 
-
-[[nodiscard]] inline float Distance(vec2 _vec1, vec2 _vec2) {
-	return std::sqrt(DistanceSquared(_vec1, _vec2));
-}
-
 [[nodiscard]] inline float DistanceSquared(vec2 _vec1, vec2 _vec2) {
 	float dx = _vec2.x - _vec1.x;
 	float dy = _vec2.y - _vec1.y;
 	return (dx * dx) + (dy * dy);
 }
+
+[[nodiscard]] inline float Distance(vec2 _vec1, vec2 _vec2) {
+	return std::sqrt(DistanceSquared(_vec1, _vec2));
+}
+
 
 
 [[nodiscard]] inline float LengthSquared(vec2 _vec) {
